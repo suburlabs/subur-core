@@ -1,0 +1,61 @@
+/* The admin panel stylesheet. Loads only Tailwind's theme and utilities: its reset (preflight) would restyle the
+   engine's own screens. The client's generated `src/app/(subur)/panel.css` imports this file and adds the sources. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tw-animate-css';
+@import './panel-tokens.css';
+@import './panel-engine.css';
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* The engine's own class names that are also Tailwind utilities with another meaning: the utilities layer would win over
+   the engine's layered styles (`.table` is the wrapper of the list view, which the engine lays out with flex). */
+@source not inline('table select-all');
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-panel-brand: var(--panel-brand);
+  --color-panel-link: var(--panel-link);
+  --color-panel-brand-soft: var(--panel-brand-soft);
+  --color-panel-warm: var(--panel-warm);
+  --color-panel-warm-soft: var(--panel-warm-soft);
+  --color-panel-ok: var(--panel-ok);
+  --color-panel-ok-soft: var(--panel-ok-soft);
+
+  --font-sans: var(--panel-font-sans);
+  --font-serif: var(--panel-font-serif);
+  --font-wordmark: var(--panel-font-wordmark);
+}
+
+/* Served by the core's asset route (`/_subur/*` → `dist/assets`): no request to a third-party font host. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/_subur/fonts/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/_subur/fonts/instrument-serif-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Young Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/_subur/fonts/young-serif-latin-400-normal.woff2') format('woff2');
+}

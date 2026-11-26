@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
-// La clau sempre existeix: `SAFE` fixa l'extensió a png, svg o webp.
-const TYPES: Record<string, string> = { '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' }
-// Només blocks/ i icons/, un sol nivell i noms segurs: cap `..`, cap ruta absoluta, cap separador codificat.
-const SAFE = /^(blocks|icons)\/[A-Za-z0-9_-]+\.(png|svg|webp)$/
+// The key always exists: `SAFE` pins the extension to png, svg, webp or woff2.
+const TYPES: Record<string, string> = { '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' }
+// Only blocks/ and icons/ (images) and fonts/ (woff2 only: the OFL.txt licence is not served), one level deep and safe
+// names: no `..`, no absolute path, no encoded separator.
+const SAFE = /^(?:(?:blocks|icons)\/[A-Za-z0-9_-]+\.(?:png|svg|webp)|fonts\/[A-Za-z0-9_-]+\.woff2)$/
 
 /** Resolució des de l'arrel de l'app (Task 0, regla 3): funciona en dev, next start i a l'standalone. */
 export const suburAssetsDir = (cwd = process.cwd()): string =>

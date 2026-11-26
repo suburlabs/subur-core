@@ -66,7 +66,7 @@ describe('create-subur-app', () => {
     // Instantània del repositori creat (spec §11): el que es versiona, i només això
     const tracked = git(app, ['ls-files']).split('\n')
     for (const f of ['.gitignore', '.npmrc', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'Dockerfile', '.dockerignore', '.github/workflows/image.yml', 'renovate.json', 'src/payload.config.ts', 'src/site/site.config.ts', 'src/site/theme.css', 'src/site/seed/content/ca.ts', 'public/site/hero/film.mp4', 'next.config.ts', 'src/app/(subur)/custom.scss', 'vendor/README.md', 'vendor/' + path.basename(tgz), '.subur/contract.json', '.env.example', '.env.docker.example', '.env.backup.example', 'README.md', 'DESIGN.md', 'PRODUCT.md']) expect(tracked, f).toContain(f)
-    for (const f of ['src/app/(subur)/admin/importMap.js', 'src/proxy.ts', 'src/site/seed/run.ts', 'src/app/(frontend)/[locale]/layout.tsx']) { expect(existsSync(path.join(app, f)), f).toBe(true); expect(tracked, `${f} no versionat`).not.toContain(f) }
+    for (const f of ['src/app/(subur)/admin/importMap.js', 'src/app/(subur)/panel.css', 'src/proxy.ts', 'src/site/seed/run.ts', 'src/app/(frontend)/[locale]/layout.tsx']) { expect(existsSync(path.join(app, f)), f).toBe(true); expect(tracked, `${f} no versionat`).not.toContain(f) }
     expect(readFileSync(path.join(app, 'src/site/site.config.ts'), 'utf8')).toContain("id: 'prova'")
     expect(readFileSync(path.join(app, 'src/site/seed/content/ca.ts'), 'utf8')).toContain('{{nom}}')
     expect(readFileSync(path.join(app, '.github/workflows/image.yml'), 'utf8')).toContain(`client-image.yml@v${version}`)

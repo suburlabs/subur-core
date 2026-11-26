@@ -1,0 +1,44 @@
+/* The brand tokens (`panel-tokens.css`) mapped onto the engine's variables, so its own screens take the panel's colours,
+   fonts and radii. The engine declares these in `@layer payload-default`; this file is unlayered, so it wins regardless
+   of specificity, and the client's `custom.scss`, loaded after it, still wins over it.
+   Only the elevation steps the engine uses for surfaces, borders and text are mapped; the rest keep the engine's ramp.
+   Light: the card (white) is lighter than the background, so the raised steps go through muted and accent. */
+:root {
+  --theme-bg: var(--background);
+  --theme-text: var(--foreground);
+  --theme-input-bg: var(--card);
+  --theme-border-color: var(--border);
+  --theme-elevation-0: var(--background);
+  --theme-elevation-50: var(--muted);
+  --theme-elevation-100: var(--accent);
+  --theme-elevation-150: var(--border);
+  --theme-elevation-500: var(--muted-foreground);
+  --theme-elevation-800: var(--foreground);
+  --theme-elevation-1000: var(--foreground);
+  --theme-success-500: var(--panel-ok);
+  /* The token table has no danger colour: errors keep the engine's red. */
+  --theme-error-500: var(--color-error-500);
+
+  --font-body: var(--panel-font-sans);
+  --font-serif: var(--panel-font-serif);
+  --style-radius-s: 6px;
+  --style-radius-m: 8px;
+  --style-radius-l: 12px;
+}
+
+/* Dark: each elevation step is lighter than the one below it, so the card sits between the background and muted. */
+[data-theme='dark'] {
+  --theme-bg: var(--background);
+  --theme-text: var(--foreground);
+  --theme-input-bg: var(--card);
+  --theme-border-color: var(--border);
+  --theme-elevation-0: var(--background);
+  --theme-elevation-50: var(--card);
+  --theme-elevation-100: var(--accent);
+  --theme-elevation-150: var(--border);
+  --theme-elevation-500: var(--muted-foreground);
+  --theme-elevation-800: var(--foreground);
+  --theme-elevation-1000: var(--foreground);
+  --theme-success-500: var(--panel-ok);
+  --theme-error-500: var(--color-error-500);
+}

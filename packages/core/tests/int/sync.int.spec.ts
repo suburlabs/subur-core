@@ -19,10 +19,10 @@ const subur = (args: string[], cwd = app) => spawnSync(process.execPath, [path.j
 afterAll(() => rmSync(app, { force: true, recursive: true }))
 
 describe('subur sync', { timeout: 120_000 }, () => {
-  it('escriu els 19 fitxers generats i el mapa d\'imports, sense base de dades ni secret', () => {
+  it('escriu els 20 fitxers generats i el mapa d\'imports, sense base de dades ni secret', () => {
     const r = subur(['sync'])
     expect(r.status, r.stderr).toBe(0)
-    expect(r.stdout).toMatch(/^subur sync: 20 fitxers \(20 escrits\)$/m)
+    expect(r.stdout).toMatch(/^subur sync: 21 fitxers \(21 escrits\)$/m)
     for (const f of [...GENERATED_FILES, IMPORT_MAP]) expect(existsSync(path.join(app, f)), f).toBe(true)
     for (const { clientPath, text } of readGenerated()) expect(readFileSync(path.join(app, clientPath), 'utf8'), clientPath).toBe(text)
     expect(readFileSync(path.join(app, IMPORT_MAP), 'utf8')).toMatch(/export const importMap = \{/)
@@ -31,7 +31,7 @@ describe('subur sync', { timeout: 120_000 }, () => {
     const before = readFileSync(path.join(app, IMPORT_MAP), 'utf8')
     const r = subur(['sync'])
     expect(r.status, r.stderr).toBe(0)
-    expect(r.stdout).toMatch(/^subur sync: 20 fitxers \(0 escrits\)$/m)
+    expect(r.stdout).toMatch(/^subur sync: 21 fitxers \(0 escrits\)$/m)
     expect(readFileSync(path.join(app, IMPORT_MAP), 'utf8')).toBe(before)
   })
   it('torna a escriure un fitxer generat que algú ha editat', () => {
@@ -48,7 +48,7 @@ describe('subur sync', { timeout: 120_000 }, () => {
     writeFileSync(f, `${before}// editat\n`)
     const r = subur(['sync'])
     expect(r.status, r.stderr).toBe(0)
-    expect(r.stdout).toMatch(/^subur sync: 20 fitxers \(1 escrits\)$/m)
+    expect(r.stdout).toMatch(/^subur sync: 21 fitxers \(1 escrits\)$/m)
     expect(readFileSync(f, 'utf8')).toBe(before)
   })
   it('el mapa d\'imports el genera el motor de debò: una configuració trencada fa fallar sync', () => {
