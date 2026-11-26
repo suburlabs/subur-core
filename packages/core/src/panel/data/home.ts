@@ -57,6 +57,6 @@ export async function getHomeData(ctx: PanelContext, o: { supportEmail: string }
     })),
     service: service && { activeLocales: service.activeLocales, plan: service.plan, supportEmail: service.supportEmail },
     today: today.docs.map((doc) => toRow(doc, people)),
-    userName: ctx.user.name || ctx.user.email,
+    userName: ctx.user.name?.trim() || '',
   }
 }

@@ -71,6 +71,13 @@ function toDetail(doc: Contact, people: People, canDelete: boolean): ContactDeta
   }
 }
 
+/** Not found and forbidden both mean "nothing to show"; any other failure is a real bug and must surface. */
+function nullWhenUnavailable(error: unknown): null {
+  const status = typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined
+  if (status === 404 || status === 403) return null
+  throw error
+}
+
 /** The contacts agenda: one tab, a search and a page, the counts of every tab, the team and the open contact. */
 export async function getContactsData(
   ctx: PanelContext,
@@ -97,7 +104,7 @@ export async function getContactsData(
     count('all'),
     q.selectedId === undefined
       ? null
-      : ctx.payload.findByID({ collection: 'contacts', depth: 0, id: q.selectedId, ...access }).catch(() => null),
+      : ctx.payload.findByID({ collection: 'contacts', depth: 0, id: q.selectedId, ...access }).catch(nullWhenUnavailable),
   ])
 
   return {

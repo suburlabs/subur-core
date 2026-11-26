@@ -1,8 +1,8 @@
 // @vitest-environment node
 // Signing in issues a JWT: under jsdom the token library rejects the claims object (see teamAccess.int.spec.ts).
 import config from '../fixtures/app/src/payload.config.js'
-import { getPayload, handleEndpoints, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Forbidden, getPayload, handleEndpoints, type Payload } from 'payload'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { createRestActions } from '../../src/panel/client/actions.js'
 import { countNewContacts, getContactsData } from '../../src/panel/data/contacts.js'
@@ -250,6 +250,24 @@ describe('contacts data', () => {
     expect((await query(ownerCtx, { selectedId: 2_000_000_000 })).selected).toBeNull()
   })
 
+  it('a missing id and an unreadable one give no selection, any other failure is rethrown', async () => {
+    const contact = await makeContact()
+    expect((await query(ownerCtx, { selectedId: 2_000_000_000 })).selected).toBeNull()
+    // Every team role reads every contact, so an unreadable one can only be simulated with the engine's own error.
+    const denied = vi.spyOn(payload, 'findByID').mockRejectedValueOnce(new Forbidden())
+    try {
+      expect((await query(ownerCtx, { selectedId: contact.id })).selected).toBeNull()
+    } finally {
+      denied.mockRestore()
+    }
+    const spy = vi.spyOn(payload, 'findByID').mockRejectedValueOnce(new Error('adapter down'))
+    try {
+      await expect(query(ownerCtx, { selectedId: contact.id })).rejects.toThrow('adapter down')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('canDelete follows the delete access: owner and superadmin yes, member no', async () => {
     const contact = await makeContact()
     expect((await query(ownerCtx, { selectedId: contact.id })).selected?.canDelete).toBe(true)
@@ -353,8 +371,12 @@ describe('home data', () => {
     }
   })
 
-  it('userName is the caller\'s own name', async () => {
+  it('userName is the caller\'s own name, or empty when there is none, never the email', async () => {
     expect((await getHomeData(ownerCtx, OPTIONS)).userName).toBe('Olga Prova')
+    const home = await getHomeData(ctxOf(unnamed), OPTIONS)
+    expect(home.userName).toBe('')
+    expect(JSON.stringify(home)).not.toContain(unnamed.email)
+    expect((await getHomeData({ ...ctxOf(owner), user: { ...ownerCtx.user, name: '   ' } }, OPTIONS)).userName).toBe('')
   })
 
   it('an owner and a superadmin get the service block with only the contract figures', async () => {
@@ -388,6 +410,10 @@ describe('service data', () => {
 })
 
 describe('team data', () => {
+  it('rejects a member before any query', async () => {
+    await expect(getTeamData(memberCtx)).rejects.toThrow()
+  })
+
   it('the team list never contains a superadmin but reports maintenance access', async () => {
     const data = await getTeamData(ownerCtx)
     expect(data.members.map((m) => m.id)).toEqual(expect.arrayContaining([owner.id, member.id, unnamed.id]))

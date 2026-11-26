@@ -1,5 +1,6 @@
 import type { BasePayload } from 'payload'
 
+import { canSeeService } from './service.js'
 import type { PanelContext } from '../views/context.js'
 import type { TeamData, TeamRef } from './types.js'
 
@@ -73,6 +74,7 @@ export async function readPeople(payload: BasePayload): Promise<People> {
 
 /** The owners and members (never a superadmin) the caller may read, and whether the agency has an account to maintain the site. */
 export async function getTeamData(ctx: PanelContext): Promise<TeamData> {
+  if (!canSeeService(ctx)) throw new Error('The team data is for owners only.')
   const [users, superadmins] = await Promise.all([
     ctx.payload.find({
       collection: 'users',
