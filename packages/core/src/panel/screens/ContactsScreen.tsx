@@ -10,8 +10,9 @@ import type { ContactChannel, ContactRow, ContactsData, ContactsTab, ContactStat
 import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import { Badge } from '../ui/badge.js'
+import { Button } from '../ui/button.js'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card.js'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group.js'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from '../ui/item.js'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink } from '../ui/pagination.js'
@@ -143,6 +144,8 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
 
   const active = TABS.find((t) => t.tab === data.tab) ?? (TABS[0] as (typeof TABS)[number])
   const searching = data.query !== ''
+  /** An empty page beyond the first is not an empty list: the data layer avoids it, and the screen never calls it "nothing here". */
+  const pastEnd = data.rows.length === 0 && data.page > 1
 
   return (
     <TooltipProvider>
@@ -216,7 +219,23 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
                   </Alert>
                 )}
 
-                {data.rows.length === 0 ? (
+                {pastEnd ? (
+                  <Empty className="border">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <InboxIcon />
+                      </EmptyMedia>
+                      <EmptyTitle>{strings.contactsPastEnd}</EmptyTitle>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button asChild variant="outline">
+                        <a href={hrefWith({ id: null, page: 1 })} onClick={follow({ id: null, page: 1 })}>
+                          {strings.contactsFirstPage}
+                        </a>
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
+                ) : data.rows.length === 0 ? (
                   <Empty className="border">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">{searching ? <SearchXIcon /> : <InboxIcon />}</EmptyMedia>
@@ -243,7 +262,7 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
                   </ItemGroup>
                 )}
 
-                {data.totalPages > 1 && (
+                {data.totalPages > 1 && !pastEnd && (
                   <Pagination aria-label={strings.contactsPagination}>
                     <PaginationContent>
                       {data.page > 1 && (

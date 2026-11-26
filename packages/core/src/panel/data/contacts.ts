@@ -87,17 +87,20 @@ export async function getContactsData(
   const count = async (tab: ContactsTab) =>
     (await ctx.payload.count({ collection: 'contacts', where: tabWhere(tab), ...access })).totalDocs
 
-  const [people, list, todo, active, closed, all, selected] = await Promise.all([
-    readPeople(ctx.payload),
+  const listPage = (page: number) =>
     ctx.payload.find({
       collection: 'contacts',
       depth: 0,
       limit: CONTACTS_PAGE_SIZE,
-      page: Math.max(1, Math.floor(q.page) || 1),
+      page,
       sort: ['-createdAt', '-id'],
       where: { and: [tabWhere(q.tab), searchWhere(q.query)] },
       ...access,
-    }),
+    })
+
+  const [people, requested, todo, active, closed, all, selected] = await Promise.all([
+    readPeople(ctx.payload),
+    listPage(Math.max(1, Math.floor(q.page) || 1)),
     count('todo'),
     count('active'),
     count('closed'),
@@ -106,10 +109,13 @@ export async function getContactsData(
       ? null
       : ctx.payload.findByID({ collection: 'contacts', depth: 0, id: q.selectedId, ...access }).catch(nullWhenUnavailable),
   ])
+  // A page past the end (a hand-edited URL, or the last row of the last page deleted or moved on) gives the last page:
+  // an empty page must only ever mean an empty list. One more query, only in that case.
+  const list = requested.docs.length === 0 && requested.totalDocs > 0 ? await listPage(requested.totalPages) : requested
 
   return {
     counts: { active, all, closed, todo },
-    page: list.page ?? 1,
+    page: list.totalDocs === 0 ? 1 : (list.page ?? 1),
     query: q.query,
     rows: list.docs.map((doc) => toRow(doc, people)),
     selected: selected ? toDetail(selected, people, ctx.user.role !== 'member') : null,

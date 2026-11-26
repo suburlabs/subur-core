@@ -176,6 +176,16 @@ describe('contacts screen', () => {
     expect(screen.getByText(ca.contactsEmptySearch)).toBeTruthy()
   })
 
+  it('an empty page past the end of a tab with contacts offers the first page, not "nothing here"', () => {
+    show({ ...fullContacts, page: 3, rows: [], selected: null, totalPages: 2 })
+    expect(screen.queryByText(ca.contactsEmptyAll)).toBeNull()
+    expect(screen.queryByText(/Pàgina 3 de 2/)).toBeNull()
+    const back = screen.getByRole('link', { name: ca.contactsFirstPage })
+    expect(back.getAttribute('href')).toBe('/admin/contacts?tab=all')
+    fireEvent.click(back)
+    expect(router.push).toHaveBeenLastCalledWith('/admin/contacts?tab=all')
+  })
+
   it('the state lives in the URL: tabs, search and opening a contact navigate', () => {
     show()
     fireEvent.mouseDown(screen.getByRole('tab', { name: new RegExp(`^${ca.contactsTabActive}`) }))

@@ -225,6 +225,19 @@ describe('contacts data', () => {
     expect(second.rows.map((r) => r.name)).toEqual([`${PREFIX}page-00`])
   })
 
+  it('a page past the end gives the last page, never an empty page of a tab with rows', async () => {
+    // The 26 contacts of the previous test: two pages.
+    const past = await query(ownerCtx, { page: 99, query: `${PREFIX}page-` })
+    expect(past.totalPages).toBe(2)
+    expect(past.page).toBe(past.totalPages)
+    expect(past.rows.map((r) => r.name)).toEqual([`${PREFIX}page-00`])
+
+    const empty = await query(ownerCtx, { page: 99, query: `${PREFIX}no-such-contact` })
+    expect(empty.rows).toEqual([])
+    expect(empty.page).toBe(1)
+    expect(empty.totalPages).toBe(1)
+  })
+
   it('waitingSince is the date of the last history line', async () => {
     const contact = await makeContact({ status: 'new' })
     await payload.update({ collection: 'contacts', data: { status: 'contacted' }, id: contact.id })
