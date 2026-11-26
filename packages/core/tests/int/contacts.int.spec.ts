@@ -1,0 +1,443 @@
+// @vitest-environment node
+// Signing in issues a JWT: under jsdom the token library rejects the claims object (see teamAccess.int.spec.ts).
+import config from '../fixtures/app/src/payload.config.js'
+import { APIError, getPayload, handleEndpoints, type Payload } from 'payload'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { paragraph, richText } from '../../src/seed/helpers.js'
+import { panelStrings } from '../../src/panel/i18n/strings.js'
+import type { Contact, Form, FormSubmission, User } from '../../src/types/subur-types.js'
+
+type Role = User['role']
+type ContactInput = Partial<Omit<Contact, 'id' | 'createdAt' | 'updatedAt'>>
+
+const PASSWORD = 'contacts-password'
+const PREFIX = 't5-contacts-'
+const IDENTITY_MESSAGES = Object.values(panelStrings).map((strings) => strings.contactNeedsIdentity)
+
+/** The engine's form requires a confirmation; the tests never show it. */
+const confirmation = { confirmationMessage: richText(paragraph('Gràcies')), confirmationType: 'message' as const }
+
+let payload: Payload
+let sequence = 0
+const contactIds: number[] = []
+const formIds: number[] = []
+
+const asUser = (doc: User) => ({ ...doc, collection: 'users' as const })
+
+const make = async (role: Role, tag: string): Promise<User> => {
+  sequence += 1
+  return payload.create({
+    collection: 'users',
+    data: { email: `${PREFIX}${tag}-${sequence}@subur.dev`, name: tag, password: PASSWORD, role },
+  })
+}
+
+const makeForm = async (fields: NonNullable<Form['fields']>): Promise<Form> => {
+  sequence += 1
+  const form = await payload.create({
+    collection: 'forms',
+    data: { ...confirmation, fields, title: `${PREFIX}form-${sequence}` },
+  })
+  formIds.push(form.id)
+  return form
+}
+
+const contactForm = () =>
+  makeForm([
+    { blockType: 'text', label: 'Nom', name: 'nom' },
+    { blockType: 'email', label: 'Correu', name: 'email' },
+    { blockType: 'textarea', label: 'Missatge', name: 'missatge' },
+    { blockType: 'checkbox', label: 'Privacitat', name: 'privacitat' },
+  ])
+
+const submit = (form: Form, submissionData: { field: string; value: string }[], context = {}) =>
+  payload.create({ collection: 'form-submissions', context, data: { form: form.id, submissionData } })
+
+const contactOf = async (submission: FormSubmission): Promise<Contact | undefined> => {
+  const { docs } = await payload.find({
+    collection: 'contacts',
+    depth: 0,
+    where: { submission: { equals: submission.id } },
+  })
+  if (docs[0]) contactIds.push(docs[0].id)
+  return docs[0]
+}
+
+const createAs = async (actor: User, data: ContactInput): Promise<Contact> => {
+  const doc = await payload.create({
+    collection: 'contacts',
+    data: { channel: 'phone', ...data } as never,
+    depth: 0,
+    overrideAccess: false,
+    user: asUser(actor),
+  })
+  contactIds.push(doc.id)
+  return doc
+}
+
+const updateAs = (actor: User, id: number, data: ContactInput) =>
+  payload.update({ collection: 'contacts', data: data as never, depth: 0, id, overrideAccess: false, user: asUser(actor) })
+
+const reload = (id: number) => payload.findByID({ collection: 'contacts', depth: 0, id })
+
+const api = (path: string, init: RequestInit & { token?: string } = {}) => {
+  const { token, ...rest } = init
+  const headers = new Headers(rest.headers)
+  if (token) headers.set('Authorization', `JWT ${token}`)
+  if (rest.body) headers.set('Content-Type', 'application/json')
+  return handleEndpoints({ config, request: new Request(`http://localhost:3000/api${path}`, { ...rest, headers }) })
+}
+
+const tokens = new Map<number, string>()
+const tokenOf = async (user: User): Promise<string> => {
+  const cached = tokens.get(user.id)
+  if (cached) return cached
+  const { token } = await payload.login({ collection: 'users', data: { email: user.email, password: PASSWORD } })
+  if (!token) throw new Error('Login returned no token')
+  tokens.set(user.id, token)
+  return token
+}
+
+const postNote = async (contactId: number, body: unknown, token?: string) =>
+  api(`/contacts/${contactId}/notes`, { body: JSON.stringify(body), method: 'POST', token })
+
+const idOf = (value: unknown): unknown =>
+  value !== null && typeof value === 'object' && 'id' in value ? (value as { id: unknown }).id : value
+
+let superadmin: User
+let owner: User
+let member: User
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  superadmin = await make('superadmin', 'super')
+  owner = await make('admin', 'owner')
+  member = await make('member', 'member')
+})
+
+afterAll(async () => {
+  for (const id of contactIds) await payload.delete({ collection: 'contacts', id }).catch(() => undefined)
+  await payload.delete({ collection: 'form-submissions', where: { form: { in: formIds } } })
+  await payload.delete({ collection: 'forms', where: { id: { in: formIds } } })
+  const { docs } = await payload.find({
+    collection: 'users',
+    depth: 0,
+    limit: 0,
+    pagination: false,
+    where: { email: { like: PREFIX } },
+  })
+  for (const doc of docs) await payload.delete({ collection: 'users', id: doc.id })
+})
+
+describe('contacts from form submissions', () => {
+  it('a submission creates a new contact linked to it', async () => {
+    const form = await contactForm()
+    const submission = await submit(form, [
+      { field: 'nom', value: 'Ada Prova' },
+      { field: 'email', value: 'ada@prova.example' },
+      { field: 'missatge', value: 'Hola' },
+      { field: 'privacitat', value: 'true' },
+    ])
+    const contact = await contactOf(submission)
+    expect(contact).toMatchObject({
+      channel: 'form',
+      email: 'ada@prova.example',
+      message: 'Hola',
+      name: 'Ada Prova',
+      phone: null,
+      status: 'new',
+      submission: submission.id,
+    })
+    expect(contact?.history?.map((h) => [h.from ?? null, h.to, idOf(h.by) ?? null])).toEqual([[null, 'new', null]])
+  })
+
+  it('a public submission over REST creates the contact too', async () => {
+    const form = await contactForm()
+    const res = await api('/form-submissions', {
+      body: JSON.stringify({ form: form.id, submissionData: [{ field: 'email', value: 'public@prova.example' }] }),
+      method: 'POST',
+    })
+    expect(res.status).toBe(201)
+    const { doc } = (await res.json()) as { doc: FormSubmission }
+    expect(await contactOf(doc)).toMatchObject({ email: 'public@prova.example', status: 'new' })
+  })
+
+  it('a submission with no identity still creates the contact', async () => {
+    const form = await makeForm([{ blockType: 'textarea', label: 'Missatge', name: 'missatge' }])
+    const submission = await submit(form, [{ field: 'missatge', value: 'Només text' }])
+    expect(await contactOf(submission)).toMatchObject({
+      email: null,
+      message: 'Només text',
+      name: null,
+      phone: null,
+      status: 'new',
+    })
+  })
+
+  it('a submission created with skipContact creates no contact', async () => {
+    const form = await contactForm()
+    const submission = await submit(form, [{ field: 'nom', value: 'Ada Prova' }], { skipContact: true })
+    expect(await contactOf(submission)).toBeUndefined()
+  })
+})
+
+describe('contact rules', () => {
+  it('a manual contact needs a name, an email or a phone', async () => {
+    await expect(createAs(member, { channel: 'phone' })).rejects.toThrow()
+    const blank = await createAs(member, { channel: 'phone', name: '  ' }).catch((error: unknown) => error)
+    expect(blank).toBeInstanceOf(APIError)
+    expect(IDENTITY_MESSAGES).toContain((blank as Error).message)
+
+    expect(await createAs(member, { channel: 'phone', phone: '600 000 000' })).toMatchObject({ status: 'new' })
+    expect(await createAs(owner, { channel: 'whatsapp', name: 'Ada Prova' })).toMatchObject({ channel: 'whatsapp' })
+    expect(await createAs(superadmin, { channel: 'email', email: 'ada@prova.example' })).toMatchObject({
+      channel: 'email',
+    })
+  })
+
+  it('over REST the identity message follows the panel language', async () => {
+    const res = await api('/contacts', {
+      body: JSON.stringify({ channel: 'phone' }),
+      headers: { 'Accept-Language': 'es' },
+      method: 'POST',
+      token: await tokenOf(member),
+    })
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain(panelStrings.es.contactNeedsIdentity)
+  })
+
+  it('every status change is recorded with who and when', async () => {
+    const created = await createAs(member, { name: 'Ada Prova' })
+    const before = Date.now()
+    await updateAs(owner, created.id, { message: 'Sense canvi d’estat' })
+    const doc = await updateAs(member, created.id, { status: 'contacted' })
+    expect(doc.history?.map((h) => [h.from ?? null, h.to])).toEqual([
+      [null, 'new'],
+      ['new', 'contacted'],
+    ])
+    expect(doc.history?.map((h) => idOf(h.by))).toEqual([member.id, member.id])
+    const at = new Date(doc.history!.at(-1)!.at).getTime()
+    expect(at).toBeGreaterThanOrEqual(before - 1000)
+    expect(at).toBeLessThanOrEqual(Date.now() + 1000)
+
+    const again = await updateAs(owner, created.id, { status: 'quoted' })
+    expect(again.history?.map((h) => [h.from ?? null, h.to, idOf(h.by)])).toEqual([
+      [null, 'new', member.id],
+      ['new', 'contacted', member.id],
+      ['contacted', 'quoted', owner.id],
+    ])
+  })
+
+  it('clients cannot write history, notes or submission directly', async () => {
+    const form = await contactForm()
+    const foreign = await submit(form, [{ field: 'nom', value: 'Algú Altre' }], { skipContact: true })
+    const forged = {
+      history: [{ at: '2020-01-01T00:00:00.000Z', by: owner.id, from: 'won', to: 'lost' }],
+      notes: [{ author: owner.id, body: 'Falsa', createdAt: '2020-01-01T00:00:00.000Z' }],
+      submission: foreign.id,
+    }
+
+    for (const actor of [member, owner, superadmin]) {
+      const token = await tokenOf(actor)
+      const res = await api('/contacts', {
+        body: JSON.stringify({ channel: 'phone', name: 'Ada Prova', ...forged }),
+        method: 'POST',
+        token,
+      })
+      expect(res.status).toBe(201)
+      const { doc } = (await res.json()) as { doc: Contact }
+      contactIds.push(doc.id)
+      const created = await reload(doc.id)
+      expect(created.notes ?? []).toEqual([])
+      expect(created.submission ?? null).toBeNull()
+      expect(created.history?.map((h) => [h.from ?? null, h.to])).toEqual([[null, 'new']])
+
+      const patched = await api(`/contacts/${doc.id}`, { body: JSON.stringify(forged), method: 'PATCH', token })
+      expect(patched.status).toBe(200)
+      const after = await reload(doc.id)
+      expect(after.notes ?? []).toEqual([])
+      expect(after.submission ?? null).toBeNull()
+      expect(after.history).toEqual(created.history)
+    }
+  })
+
+  it('over GraphQL the public reads nothing and a member cannot set the submission', async () => {
+    const { GRAPHQL_POST } = await import('@payloadcms/next/routes')
+    const post = GRAPHQL_POST(config)
+    const graphql = async (query: string, token?: string) => {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (token) headers.Authorization = `JWT ${token}`
+      const res = await post(
+        new Request('http://localhost:3000/api/graphql', { body: JSON.stringify({ query }), headers, method: 'POST' }),
+      )
+      return (await res.json()) as { data?: Record<string, unknown>; errors?: { message: string }[] }
+    }
+
+    const anonymous = await graphql('{ Contacts { docs { id name } } }')
+    expect(anonymous.data?.Contacts ?? null).toBeNull()
+    expect(anonymous.errors?.length).toBeGreaterThan(0)
+
+    const form = await contactForm()
+    const foreign = await submit(form, [{ field: 'nom', value: 'Algú Altre' }], { skipContact: true })
+    const contact = await createAs(member, { name: 'Ada Prova' })
+    const token = await tokenOf(member)
+    const updated = await graphql(
+      `mutation { updateContact(id: ${contact.id}, data: { name: "Ada", submission: ${foreign.id} }) { id name } }`,
+      token,
+    )
+    expect(updated.errors).toBeUndefined()
+    expect(updated.data?.updateContact).toMatchObject({ name: 'Ada' })
+    expect((await reload(contact.id)).submission ?? null).toBeNull()
+
+    const listed = await graphql('{ Contacts(limit: 0) { docs { id } } }', token)
+    expect((listed.data?.Contacts as { docs: { id: number }[] }).docs.map((d) => d.id)).toContain(contact.id)
+  })
+})
+
+describe('notes endpoint', () => {
+  it('the notes endpoint appends a note signed by the caller', async () => {
+    const contact = await createAs(owner, { name: 'Ada Prova' })
+    const first = await postNote(contact.id, { author: owner.id, body: '  Trucat  ' }, await tokenOf(member))
+    expect(first.status).toBe(200)
+    const { id } = (await first.json()) as { id: string }
+
+    const second = await postNote(contact.id, { body: 'Pressupost enviat' }, await tokenOf(owner))
+    expect(second.status).toBe(200)
+
+    const doc = await reload(contact.id)
+    expect(doc.notes?.map((n) => [n.body, idOf(n.author)])).toEqual([
+      ['Trucat', member.id],
+      ['Pressupost enviat', owner.id],
+    ])
+    expect(doc.notes?.[0]?.id).toBe(id)
+    expect(doc.notes?.[0]?.createdAt).toEqual(expect.any(String))
+  })
+
+  it('rejects a body that is not a non-empty string', async () => {
+    const contact = await createAs(owner, { name: 'Ada Prova' })
+    const token = await tokenOf(member)
+    for (const body of [{}, { body: '' }, { body: '   ' }, { body: 42 }, { body: ['Trucat'] }, null, 'Trucat']) {
+      expect((await postNote(contact.id, body, token)).status, JSON.stringify(body)).toBe(400)
+    }
+    const malformed = await api(`/contacts/${contact.id}/notes`, { body: '{ not json', method: 'POST', token })
+    expect(malformed.status).toBe(400)
+    const inCatalan = await api(`/contacts/${contact.id}/notes`, {
+      body: JSON.stringify({ body: ' ' }),
+      headers: { 'Accept-Language': 'ca' },
+      method: 'POST',
+      token,
+    })
+    expect(await inCatalan.json()).toEqual({ errors: [{ message: panelStrings.ca.contactNoteEmpty }] })
+    expect((await reload(contact.id)).notes ?? []).toEqual([])
+  })
+
+  it('only the team adds notes, and only to contacts that exist', async () => {
+    const contact = await createAs(owner, { name: 'Ada Prova' })
+    expect((await postNote(contact.id, { body: 'Anònim' })).status).toBe(403)
+    expect((await postNote(999_999_999, { body: 'Trucat' }, await tokenOf(member))).status).toBe(404)
+    const notAnId = await api('/contacts/abc/notes', {
+      body: JSON.stringify({ body: 'Trucat' }),
+      method: 'POST',
+      token: await tokenOf(member),
+    })
+    expect(notAnId.status).toBe(404)
+    expect((await postNote(contact.id, { body: 'Agència' }, await tokenOf(superadmin))).status).toBe(200)
+    expect((await reload(contact.id)).notes?.map((n) => n.body)).toEqual(['Agència'])
+  })
+
+  it('simultaneous notes are all kept', async () => {
+    const contact = await createAs(owner, { name: 'Ada Prova' })
+    const token = await tokenOf(member)
+    const responses = await Promise.all(['Un', 'Dos', 'Tres'].map((body) => postNote(contact.id, { body }, token)))
+    expect(responses.map((res) => res.status)).toEqual([200, 200, 200])
+    expect((await reload(contact.id)).notes?.map((n) => n.body).sort()).toEqual(['Dos', 'Tres', 'Un'])
+  })
+})
+
+describe('contact access', () => {
+  it('the team reads, creates and updates contacts', async () => {
+    for (const actor of [member, owner, superadmin]) {
+      const token = await tokenOf(actor)
+      const created = await api('/contacts', {
+        body: JSON.stringify({ channel: 'other', name: `Ada ${actor.role}` }),
+        method: 'POST',
+        token,
+      })
+      expect(created.status, actor.role).toBe(201)
+      const { doc } = (await created.json()) as { doc: Contact }
+      contactIds.push(doc.id)
+      expect((await api(`/contacts/${doc.id}`, { method: 'GET', token })).status).toBe(200)
+      const list = await api('/contacts?limit=0', { method: 'GET', token })
+      expect(((await list.json()) as { docs: Contact[] }).docs.map((d) => d.id)).toContain(doc.id)
+      const patched = await api(`/contacts/${doc.id}`, {
+        body: JSON.stringify({ assignee: member.id, status: 'won' }),
+        method: 'PATCH',
+        token,
+      })
+      expect(patched.status).toBe(200)
+      expect(await reload(doc.id)).toMatchObject({ assignee: member.id, status: 'won' })
+    }
+  })
+
+  it('a member cannot delete; an owner can, and the submission goes with it', async () => {
+    const form = await contactForm()
+    const submission = await submit(form, [{ field: 'nom', value: 'Ada Prova' }])
+    const contact = (await contactOf(submission))!
+
+    const byMember = await api(`/contacts/${contact.id}`, { method: 'DELETE', token: await tokenOf(member) })
+    expect(byMember.status).toBe(403)
+    expect(await reload(contact.id)).toMatchObject({ id: contact.id })
+
+    const byOwner = await api(`/contacts/${contact.id}`, { method: 'DELETE', token: await tokenOf(owner) })
+    expect(byOwner.status).toBe(200)
+    await expect(reload(contact.id)).rejects.toThrow()
+    await expect(payload.findByID({ collection: 'form-submissions', id: submission.id })).rejects.toThrow()
+  })
+
+  it('a superadmin can delete a contact', async () => {
+    const contact = await createAs(owner, { name: 'Ada Prova' })
+    const res = await api(`/contacts/${contact.id}`, { method: 'DELETE', token: await tokenOf(superadmin) })
+    expect(res.status).toBe(200)
+    await expect(reload(contact.id)).rejects.toThrow()
+  })
+
+  it('the public cannot read or create contacts', async () => {
+    const contact = await createAs(owner, { name: 'Ada Prova' })
+    expect((await api('/contacts', { method: 'GET' })).status).toBe(403)
+    expect((await api(`/contacts/${contact.id}`, { method: 'GET' })).status).toBe(403)
+    expect((await api('/contacts', { body: JSON.stringify({ channel: 'phone', name: 'Ada' }), method: 'POST' })).status).toBe(
+      403,
+    )
+    expect((await api(`/contacts/${contact.id}`, { body: JSON.stringify({ name: 'X' }), method: 'PATCH' })).status).toBe(
+      403,
+    )
+    expect((await api(`/contacts/${contact.id}`, { method: 'DELETE' })).status).toBe(403)
+    expect(await reload(contact.id)).toMatchObject({ name: 'Ada Prova' })
+  })
+
+  it("the engine's own list is hidden from everyone but superadmins", () => {
+    const hidden = payload.collections.contacts.config.admin.hidden as (args: { user: unknown }) => boolean
+    expect(hidden({ user: { role: 'superadmin' } })).toBe(false)
+    for (const role of ['admin', 'member']) expect(hidden({ user: { role } }), role).toBe(true)
+  })
+
+  it('removing a user keeps the contact, unassigned, and keeps the note unsigned', async () => {
+    const leaving = await make('member', 'leaving')
+    const contact = await createAs(owner, { assignee: leaving.id, name: 'Ada Prova' })
+    expect((await postNote(contact.id, { body: 'Trucat' }, await tokenOf(leaving))).status).toBe(200)
+    await updateAs(leaving, contact.id, { status: 'contacted' })
+
+    const res = await api(`/users/${leaving.id}`, { method: 'DELETE', token: await tokenOf(owner) })
+    expect(res.status).toBe(200)
+
+    const doc = await reload(contact.id)
+    expect(doc.assignee ?? null).toBeNull()
+    expect(doc.status).toBe('contacted')
+    expect(doc.notes?.map((n) => [n.body, n.author ?? null])).toEqual([['Trucat', null]])
+    expect(doc.history?.map((h) => [h.from ?? null, h.to, idOf(h.by) ?? null])).toEqual([
+      [null, 'new', owner.id],
+      ['new', 'contacted', null],
+    ])
+  })
+})

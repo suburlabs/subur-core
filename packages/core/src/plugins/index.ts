@@ -6,6 +6,7 @@ import { FixedToolbarFeature, HeadingFeature, lexicalEditor } from '@payloadcms/
 import type { Plugin } from 'payload'
 
 import { isSuperAdmin } from '../access/roles.js'
+import { createContactFromSubmission } from '../collections/Contacts/fromSubmission.js'
 import { umamiConfig } from '../analytics/umamiConfig.js'
 import { invalidateAfterChange, invalidateAfterDelete } from '../hooks/invalidateSiteCache.js'
 import { adminLabel } from '../i18n/adminLabel.js'
@@ -135,7 +136,7 @@ export function plugins(siteConfig: SiteConfig): Plugin[] {
       formOverrides: {
         admin: { group: pluginLabels.forms.group },
         // Un formulari es pinta dins de les pàgines. `formSubmissionOverrides` no
-        // porta el hook a propòsit: cada enviament públic buidaria la memòria cau.
+        // porta aquests hooks a propòsit: cada enviament públic buidaria la memòria cau.
         hooks: {
           afterChange: [invalidateAfterChange],
           afterDelete: [invalidateAfterDelete],
@@ -165,6 +166,8 @@ export function plugins(siteConfig: SiteConfig): Plugin[] {
       },
       formSubmissionOverrides: {
         admin: { group: pluginLabels.formSubmissions.group },
+        // Every submission opens a contact (`collections/Contacts`), after the engine's own notification email.
+        hooks: { afterChange: [createContactFromSubmission] },
         labels: pluginLabels.formSubmissions.labels,
       },
       redirectRelationships: ['pages'],

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { buildConfig, type PayloadRequest, type SanitizedConfig } from 'payload'
 import sharp from 'sharp'
 
+import { Contacts } from '../collections/Contacts/index.js'
 import { Media } from '../collections/Media.js'
 import { Users } from '../collections/Users/index.js'
 import { purgeExpiredConsentTask } from '../consent/purgeTask.js'
@@ -87,7 +88,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
       meta: { icons: [{ rel: 'icon', type: 'image/png', url: '/_subur/icons/web-app-manifest-192x192.png' }], titleSuffix: '— Subur' },
       user: Users.slug,
     },
-    collections: [createPages(siteConfig), Media, Users],
+    collections: [createPages(siteConfig), Media, Users, Contacts],
     cookiePrefix: 'subur',
     cors: [getServerSideURL()].filter(Boolean),
     custom: { subur: { demo: demo ?? process.env.SUBUR_DEMO === '1', suburMark, supportEmail } },
