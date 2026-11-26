@@ -21,6 +21,7 @@ const entry = read('dist/css/panel.css')
 const layout = read('templates/generated/src/app/(subur)/layout.tsx')
 const route = createSuburAssetsRoute({ root: path.join(PKG, 'dist/assets') })
 const GET = (rel: string) => route.GET(new Request('http://x/'), { params: Promise.resolve({ path: rel.split('/') }) })
+const ELEVATION_STEPS = Array.from({ length: 21 }, (_, i) => i * 50)
 const ENGINE_VARS = ['--theme-bg', '--theme-text', '--theme-input-bg', '--theme-border-color', '--theme-elevation-0', '--theme-elevation-50', '--theme-elevation-100', '--theme-elevation-150', '--theme-elevation-500', '--theme-elevation-800', '--theme-elevation-1000', '--theme-success-500', '--theme-error-500']
 
 describe('admin panel theme', () => {
@@ -57,12 +58,14 @@ describe('admin panel theme', () => {
     expect((await GET('fonts/OFL.txt')).status).toBe(404)
   })
 
-  it('compiles without the reset and never turns an engine class name into a utility', () => {
+  it('compiles without the reset, scans only the explicit sources and never turns an engine class name into a utility', () => {
     // A client file that uses `table` and `select-all` as words (the engine's list wrapper is `.table`): Tailwind's
     // `display: table` in the utilities layer would beat the engine's layered `display: flex` and break the list view.
     const dir = mkdtempSync(path.join(tmpdir(), 'subur-panel-css-'))
     writeFileSync(path.join(dir, 'page.html'), '<div class="table select-all flex bg-panel-brand font-wordmark dark:bg-card">')
     writeFileSync(path.join(dir, 'panel.css'), `@import '${path.join(PKG, 'dist/css/panel.css')}';\n@source './page.html';\n`)
+    // A file beside it that no `@source` names (the client's frontend): with `source(none)` it never feeds the panel.
+    writeFileSync(path.join(dir, 'frontend.html'), '<div class="underline tracking-widest">')
     const script = `
       import { createRequire } from 'node:module'
       import { readFileSync } from 'node:fs'
@@ -77,16 +80,25 @@ describe('admin panel theme', () => {
     expect(css).toMatch(/\.bg-panel-brand\s*\{\s*background-color: var\(--panel-brand\);/)
     expect(css).toMatch(/\.font-wordmark\s*\{\s*font-family: var\(--panel-font-wordmark\);/)
     expect(css).toContain(".dark\\:bg-card:where([data-theme='dark'], [data-theme='dark'] *) {")
+    expect(css, 'auto-detected source').not.toMatch(/\.underline\s*\{|\.tracking-widest\s*\{/)
     expect(css).not.toMatch(/\.table\s*\{/)
     expect(css).not.toMatch(/\.select-all\s*\{/)
     expect(css, 'preflight').not.toContain('box-sizing: border-box')
   })
 
-  it('maps the brand tokens onto every engine variable it overrides, in light and in dark', () => {
-    for (const name of ENGINE_VARS) {
-      expect(engineLight, `${name} (light)`).toMatch(new RegExp(`${name}:\\s*var\\(--`))
-      expect(engineDark, `${name} (dark)`).toMatch(new RegExp(`${name}:\\s*var\\(--`))
-    }
+  it('maps the brand tokens onto every engine variable it overrides, and derives the whole elevation scale from them', () => {
+    // `:root` holds the mapping for both themes (the tokens it reads switch with `data-theme`); dark only redefines what differs.
+    for (const name of ENGINE_VARS) expect(engineLight, name).toMatch(new RegExp(`${name}:\\s*(?:var|color-mix)\\(`))
+    for (const step of ELEVATION_STEPS) expect(engineLight, `--theme-elevation-${step}`).toMatch(new RegExp(`--theme-elevation-${step}:\\s*(?:var\\(--(?:background|muted|accent|border|muted-foreground|foreground)\\)|color-mix\\(in oklch, var\\(--)`))
+    expect(engineDark).toMatch(/--theme-elevation-50:\s*var\(--card\)/)
     for (const name of ['--font-body', '--font-serif', '--style-radius-s', '--style-radius-m', '--style-radius-l']) expect(engineLight, name).toContain(`${name}:`)
+  })
+
+  it('engine primary buttons take --primary and --primary-foreground, and keep the engine disabled state', () => {
+    const rule = /\.btn--style-primary:not\(\.btn--disabled\)\s*\{([^}]*)\}/.exec(read('dist/css/panel-engine.css'))
+    expect(rule).not.toBeNull()
+    expect(rule![1]).toMatch(/--bg-color:\s*var\(--primary\);/)
+    expect(rule![1]).toMatch(/--color:\s*var\(--primary-foreground\);/)
+    expect(read('dist/css/panel-engine.css')).not.toMatch(/\.btn--disabled\s*[{,]/)
   })
 })

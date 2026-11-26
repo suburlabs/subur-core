@@ -1,8 +1,10 @@
 /* The admin panel stylesheet. Loads only Tailwind's theme and utilities: its reset (preflight) would restyle the
-   engine's own screens. The client's generated `src/app/(subur)/panel.css` imports this file and adds the sources. */
+   engine's own screens. `source(none)` turns off automatic source detection: only the `@source` directories of the
+   client's generated `src/app/(subur)/panel.css`, which imports this file, are scanned, so the client's public site
+   never feeds the admin stylesheet. */
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
-@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @import 'tw-animate-css';
 @import './panel-tokens.css';
 @import './panel-engine.css';

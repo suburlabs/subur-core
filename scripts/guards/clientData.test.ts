@@ -42,6 +42,30 @@ describe('guarda «cap dada de client» (spec §11)', () => {
     expect(rules(j('JetBr', 'ains Mono'))).toEqual(['marca'])
     expect(rules(j('<', '===', '>'))).toEqual(['marca'])
   })
+  it('brand: the panel typefaces pass only in the panel stylesheets and the fonts licence (design spec §5.10)', () => {
+    const sans = `font-family: '${j('Plus Jak', 'arta Sans')}'`
+    const serif = `font-family: '${j('Instrument ', 'Serif')}'`
+    const panel = ['packages/core/src/css/panel.css', 'packages/core/src/css/panel-tokens.css', 'packages/core/dist/css/panel.css', 'packages/core/dist/css/panel-tokens.css', 'packages/core/assets/fonts/OFL.txt', 'packages/core/dist/assets/fonts/OFL.txt']
+    for (const file of panel) {
+      expect(rules(sans, file), file).toEqual([])
+      expect(rules(serif, file), file).toEqual([])
+    }
+    // (a) The same names still fire in any other path: the public site's styles, a site theme, the other core stylesheets,
+    // the scaffold, or a path that only looks like a panel file.
+    const elsewhere = ['packages/core/src/css/core.css', 'packages/core/src/css/panel-engine.css', 'packages/core/templates/generated/src/app/(frontend)/globals.css', 'packages/core/templates/generated/src/app/(subur)/panel.css', 'examples/demo/src/site/theme.css', 'packages/create-subur-app/scaffold/src/site/theme.css', 'packages/core/src/css/panel.scss', 'packages/core/src/css/panel-tokens.css.bak', 'x/packages/core/src/css/panel.css', 'packages/core/assets/OFL.txt', 'packages/core/assets/fonts/OFL.md']
+    for (const file of elsewhere) {
+      expect(rules(sans, file), file).toEqual(['marca'])
+      expect(rules(serif, file), file).toEqual(['marca'])
+    }
+    // (b) Inside the exempted paths, every other alternative of the rule still fires.
+    for (const file of panel) {
+      expect(rules(`@import '${j('@suburlabs/', 'catalog')}/brand.css'`, file), file).toEqual(['marca'])
+      expect(rules(`/* ${j('Subur', 'Logo')} */`, file), file).toEqual(['marca'])
+      expect(rules(j('{<', '---', '>}'), file), file).toEqual(['marca'])
+      expect(rules(j('<', '===', '>'), file), file).toEqual(['marca'])
+      expect(rules(`font-family: '${j('JetBr', 'ains Mono')}'`, file), file).toEqual(['marca'])
+    }
+  })
   it('un idioma per defecte literal al codi del paquet', () => {
     expect(rules(`  ${j('default', 'Locale')}: 'es',`, 'packages/core/src/x.ts')).toEqual(['locale'])
     // Qualsevol cometa, la clau entre cometes i les tres claus

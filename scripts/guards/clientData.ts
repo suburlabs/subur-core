@@ -5,13 +5,22 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export type Finding = { line: number; path: string; rule: string }
-const RULES: Array<[string, RegExp]> = [
+/**
+ * The admin panel stylesheets and the fonts licence: their sources, the copies in `dist/` and the tarball paths (which
+ * `npm pack` lists under the same names). Only these files may name the panel's two brand typefaces.
+ */
+const PANEL_FONT_FILES = /^packages\/core\/(?:(?:src|dist)\/css\/panel(?:-tokens)?\.css|(?:dist\/)?assets\/fonts\/OFL\.txt)$/
+/** Rule name, pattern, and the paths where the pattern is allowed (none by default). */
+const RULES: Array<[string, RegExp, RegExp?]> = [
   ['client', /\x73itges|h\x6fusekeeping/i],
   ['ip', /\b9\x31\.98\.\d{1,3}\.\d{1,3}\b/],
   ['servidor', /\/srv\/s\x75bur\b/],
   ['token', /\bhb\x54oken\b|\/(?:hb|state)\/[0-9a-f]{32}\b|BACKUP_HEARTBEAT_\x55RL=\S/],
   // La marca de Subur (§0.5): el catàleg, el logo (identificador i dibuix ASCII) i les tres tipografies (D37).
-  ['marca', /@suburlabs\/c\x61talog|\bSubur\x4cogo\b|\{<-{3}>\}|<={3}>|Plus[ _]J\x61karta[ _]Sans|Instrument[ _]S\x65rif|JetBr\x61ins[ _]Mono/],
+  ['marca', /@suburlabs\/c\x61talog|\bSubur\x4cogo\b|\{<-{3}>\}|<={3}>|JetBr\x61ins[ _]Mono/],
+  // The panel's two typefaces: the dashboard design spec §5.10 amends §3.6, the admin panel is a Subur product and carries
+  // its identity; the client's public website never does. So they pass only in PANEL_FONT_FILES, and fire everywhere else.
+  ['marca', /Plus[ _]J\x61karta[ _]Sans|Instrument[ _]S\x65rif/, PANEL_FONT_FILES],
 ]
 // Qualsevol cometa i també la clau entre cometes (un objecte JSON o una clau citada): `defaultLocale: "es"`, `"defaultLocale": 'es'`.
 const LOCALE = /\b(?:defaultLocale|fallbackLocale|fallbackLanguage)['"]?\s*[:=]\s*['"`](?:ca|es|en)['"`]/
@@ -47,7 +56,7 @@ export function scanForClientData(files: Array<{ path: string; text: string }>):
   return files.flatMap(({ path: file, text }) => {
     const localeApplies = file.startsWith('packages/core/src/') && file !== 'packages/core/src/i18n/catalog.ts'
     return text.split('\n').flatMap((line, index) => [
-      ...RULES.filter(([, re]) => re.test(line)).map(([rule]) => ({ line: index + 1, path: file, rule })),
+      ...RULES.filter(([, re, allowedIn]) => re.test(line) && !allowedIn?.test(file)).map(([rule]) => ({ line: index + 1, path: file, rule })),
       ...(localeApplies && LOCALE.test(line) ? [{ line: index + 1, path: file, rule: 'locale' }] : []),
       ...[...line.matchAll(EMAIL)].filter((m) => ![ALLOWED_EMAILS, GITHUB_NOREPLY, PLACEHOLDER_EMAILS, LICENSE_EMAILS].some((re) => re.test(m[0]))).map(() => ({ line: index + 1, path: file, rule: 'correu' })),
     ])

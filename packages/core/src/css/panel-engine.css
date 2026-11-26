@@ -1,20 +1,42 @@
 /* The brand tokens (`panel-tokens.css`) mapped onto the engine's variables, so its own screens take the panel's colours,
    fonts and radii. The engine declares these in `@layer payload-default`; this file is unlayered, so it wins regardless
    of specificity, and the client's `custom.scss`, loaded after it, still wins over it.
-   Only the elevation steps the engine uses for surfaces, borders and text are mapped; the rest keep the engine's ramp.
-   Light: the card (white) is lighter than the background, so the raised steps go through muted and accent. */
+
+   One mapping serves both themes: the engine sets `data-theme` on <html>, which is also `:root`, so every `var()` below
+   resolves to the light or the dark token. The dark block only redefines the steps whose anchor differs.
+
+   The engine's elevation scale (0, 50 … 1000) runs from the background to the strongest text. Every step is derived
+   from the neutrals: anchors at 0, 50, 100, 150, 500, 800 and 1000, and the steps in between mixed in oklch from the
+   two anchors around them, so disabled states and secondary surfaces stay on the palette's hue. */
 :root {
   --theme-bg: var(--background);
   --theme-text: var(--foreground);
   --theme-input-bg: var(--card);
   --theme-border-color: var(--border);
+
+  /* Light: the card (white) is lighter than the background, so the raised steps go through muted and accent. */
   --theme-elevation-0: var(--background);
   --theme-elevation-50: var(--muted);
   --theme-elevation-100: var(--accent);
   --theme-elevation-150: var(--border);
+  --theme-elevation-200: color-mix(in oklch, var(--muted-foreground) 14.29%, var(--border));
+  --theme-elevation-250: color-mix(in oklch, var(--muted-foreground) 28.57%, var(--border));
+  --theme-elevation-300: color-mix(in oklch, var(--muted-foreground) 42.86%, var(--border));
+  --theme-elevation-350: color-mix(in oklch, var(--muted-foreground) 57.14%, var(--border));
+  --theme-elevation-400: color-mix(in oklch, var(--muted-foreground) 71.43%, var(--border));
+  --theme-elevation-450: color-mix(in oklch, var(--muted-foreground) 85.71%, var(--border));
   --theme-elevation-500: var(--muted-foreground);
+  --theme-elevation-550: color-mix(in oklch, var(--foreground) 16.67%, var(--muted-foreground));
+  --theme-elevation-600: color-mix(in oklch, var(--foreground) 33.33%, var(--muted-foreground));
+  --theme-elevation-650: color-mix(in oklch, var(--foreground) 50%, var(--muted-foreground));
+  --theme-elevation-700: color-mix(in oklch, var(--foreground) 66.67%, var(--muted-foreground));
+  --theme-elevation-750: color-mix(in oklch, var(--foreground) 83.33%, var(--muted-foreground));
   --theme-elevation-800: var(--foreground);
+  --theme-elevation-850: var(--foreground);
+  --theme-elevation-900: var(--foreground);
+  --theme-elevation-950: var(--foreground);
   --theme-elevation-1000: var(--foreground);
+
   --theme-success-500: var(--panel-ok);
   /* The token table has no danger colour: errors keep the engine's red. */
   --theme-error-500: var(--color-error-500);
@@ -26,19 +48,16 @@
   --style-radius-l: 12px;
 }
 
-/* Dark: each elevation step is lighter than the one below it, so the card sits between the background and muted. */
+/* Dark: each step is lighter than the one below it, so the card sits between the background and muted. */
 [data-theme='dark'] {
-  --theme-bg: var(--background);
-  --theme-text: var(--foreground);
-  --theme-input-bg: var(--card);
-  --theme-border-color: var(--border);
-  --theme-elevation-0: var(--background);
   --theme-elevation-50: var(--card);
-  --theme-elevation-100: var(--accent);
-  --theme-elevation-150: var(--border);
-  --theme-elevation-500: var(--muted-foreground);
-  --theme-elevation-800: var(--foreground);
-  --theme-elevation-1000: var(--foreground);
-  --theme-success-500: var(--panel-ok);
-  --theme-error-500: var(--color-error-500);
+}
+
+/* The engine's primary button reads its colours from its own custom properties (by default elevation 800 on 0, hover
+   600). Only the enabled state is retargeted: the engine's disabled rule (`.btn--style-primary.btn--disabled`, elevation
+   200 on 800) keeps applying, and is on-hue through the scale above. */
+.btn--style-primary:not(.btn--disabled) {
+  --bg-color: var(--primary);
+  --color: var(--primary-foreground);
+  --hover-bg: color-mix(in oklch, var(--primary) 85%, var(--foreground));
 }
