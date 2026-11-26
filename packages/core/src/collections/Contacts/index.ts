@@ -7,6 +7,7 @@ import { addNote } from './endpoints/addNote.js'
 import { deleteSubmission } from './hooks/deleteSubmission.js'
 import { recordHistory } from './hooks/recordHistory.js'
 import { requireIdentity } from './hooks/requireIdentity.js'
+import { assigneeLabel, requireTeamAssignee } from './hooks/requireTeamAssignee.js'
 import { stampNotes } from './hooks/stampNotes.js'
 
 /**
@@ -84,7 +85,7 @@ export const Contacts: CollectionConfig = {
     {
       name: 'assignee',
       type: 'relationship',
-      label: adminLabel({ ca: 'Responsable', en: 'Assignee', es: 'Responsable' }),
+      label: assigneeLabel,
       relationTo: 'users',
     },
     {
@@ -132,7 +133,7 @@ export const Contacts: CollectionConfig = {
   ],
   hooks: {
     afterDelete: [deleteSubmission],
-    beforeChange: [requireIdentity, recordHistory, stampNotes],
+    beforeChange: [requireTeamAssignee, requireIdentity, recordHistory, stampNotes],
   },
   timestamps: true,
 }

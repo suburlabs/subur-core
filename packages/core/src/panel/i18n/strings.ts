@@ -5,6 +5,7 @@
 const ca = {
   clientPanel: 'Panell del client',
   closeMenu: 'Tanca el menú',
+  contactAssigneeNotTeam: "Tria una persona de l'equip.",
   contactNeedsIdentity: 'Indica com a mínim un nom, un correu o un telèfon.',
   contactNoteEmpty: 'La nota no pot estar buida.',
   demoBlocked: 'A la demo no es desa',
@@ -38,6 +39,7 @@ const ca = {
 const es: Record<keyof typeof ca, string> = {
   clientPanel: 'Panel del cliente',
   closeMenu: 'Cierra el menú',
+  contactAssigneeNotTeam: 'Elige a una persona del equipo.',
   contactNeedsIdentity: 'Indica al menos un nombre, un correo o un teléfono.',
   contactNoteEmpty: 'La nota no puede estar vacía.',
   demoBlocked: 'En la demo no se guarda',
@@ -71,6 +73,7 @@ const es: Record<keyof typeof ca, string> = {
 const en: Record<keyof typeof ca, string> = {
   clientPanel: 'Client panel',
   closeMenu: 'Close the menu',
+  contactAssigneeNotTeam: 'Choose someone on the team.',
   contactNeedsIdentity: 'Enter at least a name, an email or a phone number.',
   contactNoteEmpty: 'The note cannot be empty.',
   demoBlocked: 'Nothing is saved in the demo',

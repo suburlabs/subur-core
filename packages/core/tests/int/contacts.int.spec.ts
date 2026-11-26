@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Signing in issues a JWT: under jsdom the token library rejects the claims object (see teamAccess.int.spec.ts).
 import config from '../fixtures/app/src/payload.config.js'
-import { APIError, getPayload, handleEndpoints, type Payload } from 'payload'
+import { APIError, getPayload, handleEndpoints, type Payload, ValidationError } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { paragraph, richText } from '../../src/seed/helpers.js'
@@ -14,6 +14,7 @@ type ContactInput = Partial<Omit<Contact, 'id' | 'createdAt' | 'updatedAt'>>
 const PASSWORD = 'contacts-password'
 const PREFIX = 't5-contacts-'
 const IDENTITY_MESSAGES = Object.values(panelStrings).map((strings) => strings.contactNeedsIdentity)
+const ASSIGNEE_MESSAGES = Object.values(panelStrings).map((strings) => strings.contactAssigneeNotTeam)
 
 /** The engine's form requires a confirmation; the tests never show it. */
 const confirmation = { confirmationMessage: richText(paragraph('Gràcies')), confirmationType: 'message' as const }
@@ -141,6 +142,7 @@ describe('contacts from form submissions', () => {
     ])
     const contact = await contactOf(submission)
     expect(contact).toMatchObject({
+      assignee: null,
       channel: 'form',
       email: 'ada@prova.example',
       message: 'Hola',
@@ -292,6 +294,114 @@ describe('contact rules', () => {
 
     const listed = await graphql('{ Contacts(limit: 0) { docs { id } } }', token)
     expect((listed.data?.Contacts as { docs: { id: number }[] }).docs.map((d) => d.id)).toContain(contact.id)
+  })
+})
+
+describe('assignee', () => {
+  const patch = async (actor: User, id: number, data: Record<string, unknown>, headers: HeadersInit = {}) =>
+    api(`/contacts/${id}`, { body: JSON.stringify(data), headers, method: 'PATCH', token: await tokenOf(actor) })
+
+  it('a member assigns another member or an owner, and clears the assignee', async () => {
+    const colleague = await make('member', 'colleague')
+    const contact = await createAs(member, { name: 'Ada Prova' })
+
+    expect((await patch(member, contact.id, { assignee: colleague.id })).status).toBe(200)
+    expect((await reload(contact.id)).assignee).toBe(colleague.id)
+    expect((await patch(member, contact.id, { assignee: owner.id })).status).toBe(200)
+    expect((await reload(contact.id)).assignee).toBe(owner.id)
+    expect((await patch(member, contact.id, { assignee: null })).status).toBe(200)
+    expect((await reload(contact.id)).assignee ?? null).toBeNull()
+
+    const created = await createAs(member, { assignee: colleague.id, name: 'Bea Prova' })
+    expect(created.assignee).toBe(colleague.id)
+  })
+
+  it('a superadmin, a missing id and a malformed id are rejected alike', async () => {
+    const contact = await createAs(owner, { assignee: member.id, name: 'Ada Prova' })
+    const headers = { 'Accept-Language': 'ca' }
+    const responses = []
+    for (const assignee of [superadmin.id, 999_999_999, 99_999_999_999, 'abc', -1, 1.5, { id: superadmin.id }]) {
+      responses.push(await patch(member, contact.id, { assignee }, headers))
+    }
+    expect(responses.map((res) => res.status)).toEqual(responses.map(() => 400))
+    const bodies = await Promise.all(responses.map((res) => res.json()))
+    expect(JSON.stringify(bodies[0])).toContain(panelStrings.ca.contactAssigneeNotTeam)
+    for (const body of bodies) expect(body).toEqual(bodies[0])
+    expect((await reload(contact.id)).assignee).toBe(member.id)
+
+    const created = await api('/contacts', {
+      body: JSON.stringify({ assignee: superadmin.id, channel: 'phone', name: 'Ada Prova' }),
+      headers,
+      method: 'POST',
+      token: await tokenOf(owner),
+    })
+    expect(created.status).toBe(400)
+    expect(await created.json()).toEqual(bodies[0])
+  })
+
+  it('the local API with a user and GraphQL apply the same rule', async () => {
+    const contact = await createAs(owner, { name: 'Ada Prova' })
+    const error = await updateAs(owner, contact.id, { assignee: superadmin.id }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ValidationError)
+    const details = (error as ValidationError).data as { errors: { message: string; path: string }[] }
+    expect(details.errors.map((e) => e.path)).toEqual(['assignee'])
+    expect(ASSIGNEE_MESSAGES).toContain(details.errors[0]!.message)
+
+    const { GRAPHQL_POST } = await import('@payloadcms/next/routes')
+    const res = await GRAPHQL_POST(config)(
+      new Request('http://localhost:3000/api/graphql', {
+        body: JSON.stringify({
+          query: `mutation { updateContact(id: ${contact.id}, data: { assignee: ${superadmin.id} }) { id } }`,
+        }),
+        headers: { Authorization: `JWT ${await tokenOf(member)}`, 'Content-Type': 'application/json' },
+        method: 'POST',
+      }),
+    )
+    const result = (await res.json()) as { data?: { updateContact?: unknown }; errors?: unknown[] }
+    expect(result.data?.updateContact ?? null).toBeNull()
+    expect(result.errors?.length).toBeGreaterThan(0)
+    expect((await reload(contact.id)).assignee ?? null).toBeNull()
+  })
+
+  it('an assignee later made superadmin does not lock the contact', async () => {
+    const promoted = await make('member', 'promoted')
+    const contact = await createAs(owner, { assignee: promoted.id, name: 'Ada Prova' })
+    // The agency promotes the member: the local API without a user, as the seed and the boot do.
+    await payload.update({ collection: 'users', data: { role: 'superadmin' }, id: promoted.id })
+    try {
+      const token = await tokenOf(member)
+      expect((await api(`/contacts/${contact.id}`, { method: 'GET', token })).status).toBe(200)
+      expect((await patch(member, contact.id, { status: 'contacted' })).status).toBe(200)
+      expect((await patch(member, contact.id, { assignee: promoted.id, name: 'Ada' })).status).toBe(200)
+      expect(await reload(contact.id)).toMatchObject({ assignee: promoted.id, name: 'Ada', status: 'contacted' })
+
+      expect((await patch(member, contact.id, { assignee: null })).status).toBe(200)
+      expect((await patch(member, contact.id, { assignee: promoted.id })).status).toBe(400)
+    } finally {
+      await payload.update({ collection: 'users', data: { role: 'member' }, id: promoted.id })
+    }
+  })
+
+  it('the local API without a user is not limited', async () => {
+    const contact = await payload.create({
+      collection: 'contacts',
+      data: { assignee: superadmin.id, channel: 'other', status: 'new' },
+      depth: 0,
+    })
+    contactIds.push(contact.id)
+    expect(contact.assignee).toBe(superadmin.id)
+  })
+
+  it('a team member submitting the public form opens an unassigned contact', async () => {
+    const form = await contactForm()
+    const res = await api('/form-submissions', {
+      body: JSON.stringify({ form: form.id, submissionData: [{ field: 'nom', value: 'Ada Prova' }] }),
+      method: 'POST',
+      token: await tokenOf(member),
+    })
+    expect(res.status).toBe(201)
+    const { doc } = (await res.json()) as { doc: FormSubmission }
+    expect(await contactOf(doc)).toMatchObject({ assignee: null, name: 'Ada Prova', status: 'new' })
   })
 })
 
