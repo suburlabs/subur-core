@@ -91,7 +91,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
     collections: [createPages(siteConfig), Media, Users, Contacts],
     cookiePrefix: 'subur',
     cors: [getServerSideURL()].filter(Boolean),
-    custom: { subur: { demo: demo ?? process.env.SUBUR_DEMO === '1', suburMark, supportEmail } },
+    custom: { subur: { demo: demo ?? process.env.SUBUR_DEMO === '1', siteName: siteConfig.name, suburMark, supportEmail } },
     db: postgresAdapter({
       migrationDir: migrationDirOf(process.env),
       pool: { connectionString: process.env.DATABASE_URL || '' },

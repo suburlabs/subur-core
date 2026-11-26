@@ -5,6 +5,7 @@ import { isOwnerOrSuperAdmin } from '../../access/roles.js'
 import { adminLabel } from '../../i18n/adminLabel.js'
 
 import { canSetRole, manageUsers, readOrUpdateUsers } from './access.js'
+import { inviteEndpoint, resendInviteEndpoint } from './endpoints/invite.js'
 import { guardTeamChanges } from './hooks/guardTeamChanges.js'
 import { protectLastOwnerOnChange, protectLastOwnerOnDelete } from './hooks/protectLastOwner.js'
 import {
@@ -41,6 +42,8 @@ export const Users: CollectionConfig = {
       method: 'post',
       path: '/first-register',
     },
+    inviteEndpoint,
+    resendInviteEndpoint,
   ],
   labels: {
     plural: adminLabel({ ca: 'Usuaris', en: 'Users', es: 'Usuarios' }),
