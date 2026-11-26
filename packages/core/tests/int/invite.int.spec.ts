@@ -6,6 +6,7 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { hasOutgoingEmail } from '../../src/email/adapter.js'
+import { panelStrings } from '../../src/panel/i18n/strings.js'
 import type { User } from '../../src/types/subur-types.js'
 
 type Role = User['role']
@@ -163,6 +164,45 @@ describe('invitation by link', () => {
     expect(await countUsers()).toBe(before)
     expect(forgot).not.toHaveBeenCalled()
     expect(JSON.stringify(await res.json())).not.toMatch(/reset/)
+  })
+
+  it.each(['ca', 'es', 'en'] as const)('the 409 message follows the request language (%s)', async (language) => {
+    const res = await invite(
+      ownerToken,
+      { email: member.email, name: 'Duplicate', role: 'member' },
+      { 'Accept-Language': language },
+    )
+    expect(res.status).toBe(409)
+    expect(JSON.stringify(await res.json())).toContain(panelStrings[language].inviteEmailTaken)
+  })
+
+  it.each(['ca', 'es', 'en'] as const)('the 400 message follows the request language (%s)', async (language) => {
+    const res = await invite(
+      ownerToken,
+      { email: 'not-an-email', name: 'Name', role: 'member' },
+      { 'Accept-Language': language },
+    )
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain(panelStrings[language].inviteInvalid)
+  })
+
+  it('the 403 and the resend 404 messages are translated too', async () => {
+    const forbidden = await api('/users/invite', {
+      body: JSON.stringify({ email: emailFor('lang-403'), name: 'X', role: 'member' }),
+      headers: { 'Accept-Language': 'es' },
+      method: 'POST',
+      token: await tokenOf(member),
+    })
+    expect(forbidden.status).toBe(403)
+    expect(JSON.stringify(await forbidden.json())).toContain(panelStrings.es.inviteNotAllowed)
+
+    const missing = await api('/users/abc/invite', {
+      headers: { 'Accept-Language': 'en' },
+      method: 'POST',
+      token: ownerToken,
+    })
+    expect(missing.status).toBe(404)
+    expect(JSON.stringify(await missing.json())).toContain(panelStrings.en.inviteMemberNotFound)
   })
 
   it('a member cannot invite', async () => {

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import { APIError, Forbidden, type Endpoint, type PayloadRequest } from 'payload'
+import { APIError, type Endpoint, type PayloadRequest } from 'payload'
 
 import { isOwnerUser, isSuperAdminUser } from '../../../access/roles.js'
 import { hasOutgoingEmail } from '../../../email/adapter.js'
@@ -15,11 +15,15 @@ const MAX_ID = 2_147_483_647
 const INVITABLE_ROLES = ['admin', 'member']
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const notFound = () => Response.json({ message: 'Not found' }, { status: 404 })
+const notFound = (req: PayloadRequest) =>
+  Response.json({ message: stringsFor(req.i18n.language).inviteMemberNotFound }, { status: 404 })
+
+const fail = (req: PayloadRequest, key: 'inviteEmailTaken' | 'inviteInvalid' | 'inviteInvalidRole' | 'inviteNotAllowed', status: number) =>
+  new APIError(stringsFor(req.i18n.language)[key], status)
 
 /** Only an owner or a superadmin invites. Anyone else, anonymous included, gets the same 403 as the team rules. */
 function requireTeamManager(req: PayloadRequest): void {
-  if (!isOwnerUser(req.user) && !isSuperAdminUser(req.user)) throw new Forbidden(req.t)
+  if (!isOwnerUser(req.user) && !isSuperAdminUser(req.user)) throw fail(req, 'inviteNotAllowed', 403)
 }
 
 const fill = (template: string, values: Record<string, string>): string =>
@@ -69,10 +73,10 @@ async function readBody(req: PayloadRequest): Promise<Record<string, unknown>> {
   try {
     body = await req.json?.()
   } catch {
-    throw new APIError('The request body must be JSON.', 400)
+    throw fail(req, 'inviteInvalid', 400)
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw new APIError('The request body must be a JSON object.', 400)
+    throw fail(req, 'inviteInvalid', 400)
   }
   return body as Record<string, unknown>
 }
@@ -86,13 +90,13 @@ export const inviteEndpoint: Endpoint = {
     const role = typeof body.role === 'string' ? body.role : undefined
     // The team rules answer 403 to a superadmin role from an owner; anything else that is not owner or member is a
     // malformed request. Either way nothing has been created yet.
-    if (role === 'superadmin' && !isSuperAdminUser(req.user)) throw new Forbidden(req.t)
-    if (!role || !INVITABLE_ROLES.includes(role)) throw new APIError('The role must be admin or member.', 400)
+    if (role === 'superadmin' && !isSuperAdminUser(req.user)) throw fail(req, 'inviteNotAllowed', 403)
+    if (!role || !INVITABLE_ROLES.includes(role)) throw fail(req, 'inviteInvalidRole', 400)
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-    if (!EMAIL_PATTERN.test(email)) throw new APIError('The email is not valid.', 400)
+    if (!EMAIL_PATTERN.test(email)) throw fail(req, 'inviteInvalid', 400)
     const name = typeof body.name === 'string' ? body.name.trim() : ''
-    if (!name) throw new APIError('The name is required.', 400)
+    if (!name) throw fail(req, 'inviteInvalid', 400)
 
     // Looked up without access control: the email is unique across every role, whoever may see the account.
     const existing = await req.payload.find({
@@ -103,7 +107,7 @@ export const inviteEndpoint: Endpoint = {
       pagination: false,
       where: { email: { equals: email } },
     })
-    if (existing.docs.length > 0) throw new APIError('That email already belongs to a user.', 409)
+    if (existing.docs.length > 0) throw fail(req, 'inviteEmailTaken', 409)
 
     // Through the access layer as the caller, so the team rules decide: they are not re-implemented here. The password
     // is random and never shared; the invitee sets their own with the link.
@@ -129,7 +133,7 @@ export const resendInviteEndpoint: Endpoint = {
     const raw = req.routeParams?.id
     const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : null
     // A malformed id, a missing user and a superadmin all answer alike, so this cannot be used to probe for superadmins.
-    if (id === null || id > MAX_ID) return notFound()
+    if (id === null || id > MAX_ID) return notFound(req)
 
     const found = await req.payload.find({
       collection: 'users',
@@ -141,7 +145,7 @@ export const resendInviteEndpoint: Endpoint = {
       where: { id: { equals: id } },
     })
     const target = found.docs[0]
-    if (!target || !INVITABLE_ROLES.includes(target.role)) return notFound()
+    if (!target || !INVITABLE_ROLES.includes(target.role)) return notFound(req)
 
     return Response.json(await deliver(req, target.email))
   },
