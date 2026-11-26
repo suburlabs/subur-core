@@ -6,12 +6,13 @@ import { PANEL_TIMEZONE } from '../data/today.js'
 import type { ContactRow, HomeData } from '../data/types.js'
 import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { Button } from '../ui/button.js'
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card.js'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader } from '../ui/card.js'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '../ui/item.js'
-import { supportedLocales } from '../../i18n/catalog.js'
+import { BlockTitle } from './BlockTitle.js'
 import { agendaHref, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
 import { FigureCard } from './FigureCard.js'
+import { LanguageNames, PLAN_NAMES } from './serviceFormat.js'
 import { StatusPill } from './StatusPill.js'
 
 export type HomeScreenProps = {
@@ -25,12 +26,6 @@ export type HomeScreenProps = {
 /** The panel's routes, as the sidebar's registry writes them. */
 const AGENDA = '/admin/contacts'
 const SERVICE = '/admin/service'
-
-const PLAN_NAMES: Record<NonNullable<HomeData['service']>['plan'], string> = { business: 'Business', starter: 'Starter' }
-
-/** A language as its own speakers write it (the core's catalog, which imports nothing); an unknown code shows itself. */
-const languageName = (code: string): string =>
-  Object.hasOwn(supportedLocales, code) ? supportedLocales[code as keyof typeof supportedLocales].name : code.toUpperCase()
 
 /** The address of one contact in the agenda: opened under the tab that lists it. */
 const contactHref = (row: ContactRow) => agendaHref(AGENDA, { id: row.id, page: 1, query: '', tab: TAB_OF_STATUS[row.status] })
@@ -156,12 +151,7 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
               <ItemContent className="min-w-0">
                 <ItemTitle>{strings.homeServiceLanguages}</ItemTitle>
                 <ItemDescription>
-                  {data.service.activeLocales.map((code, index) => (
-                    <Fragment key={code}>
-                      {index > 0 && ', '}
-                      <span lang={code}>{languageName(code)}</span>
-                    </Fragment>
-                  ))}
+                  <LanguageNames codes={data.service.activeLocales} />
                 </ItemDescription>
               </ItemContent>
             </Item>
@@ -180,15 +170,6 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
         </Card>
       )}
     </div>
-  )
-}
-
-/** A block's title: a level-2 heading under the greeting. */
-function BlockTitle({ children }: { children: ReactNode }): JSX.Element {
-  return (
-    <CardTitle aria-level={2} role="heading">
-      {children}
-    </CardTitle>
   )
 }
 

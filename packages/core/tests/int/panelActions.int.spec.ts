@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createRestActions, PanelActionError } from '../../src/panel/client/actions.js'
+import { createRestActions, messageOf, PanelActionError } from '../../src/panel/client/actions.js'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' }, status })
@@ -139,5 +139,16 @@ describe('errors', () => {
   it('create fails with a PanelActionError when the answer carries no id', async () => {
     fetchMock.mockImplementation(async () => json({}))
     await expect(actions().contacts.create({ channel: 'form' })).rejects.toBeInstanceOf(PanelActionError)
+  })
+})
+
+describe('messageOf', () => {
+  it("shows a PanelActionError's own message, already in the user's language", () => {
+    expect(messageOf(new PanelActionError('Aquest correu ja té un usuari', 409), 'fallback')).toBe('Aquest correu ja té un usuari')
+  })
+
+  it('shows the fallback for anything else: a network failure never leaks its text', () => {
+    expect(messageOf(new TypeError('Failed to fetch'), 'fallback')).toBe('fallback')
+    expect(messageOf('boom', 'fallback')).toBe('fallback')
   })
 })

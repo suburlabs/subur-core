@@ -3,7 +3,7 @@
 import { ArrowRightIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { type FormEvent, type JSX, useId, useState } from 'react'
 
-import { type ContactActions, PanelActionError } from '../client/actions.js'
+import { type ContactActions, messageOf } from '../client/actions.js'
 import type { ContactDetail, ContactStatus, TeamRef } from '../data/types.js'
 import { fill, type PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
@@ -72,7 +72,7 @@ export function ContactDetailPanel({
       onChanged()
       return true
     } catch (failure) {
-      setError(failure instanceof PanelActionError ? failure.message : strings.contactActionFailed)
+      setError(messageOf(failure, strings.contactActionFailed))
       return false
     } finally {
       setBusy(false)

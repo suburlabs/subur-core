@@ -4,7 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon, InboxIcon, SearchIcon, SearchXIcon }
 import { usePathname, useRouter } from 'next/navigation'
 import { type FormEvent, type JSX, type MouseEvent, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 
-import { type ContactActions, createRestActions, PanelActionError } from '../client/actions.js'
+import { type ContactActions, createRestActions, messageOf } from '../client/actions.js'
 import type { ContactRow, ContactsData, ContactsTab, ContactStatus } from '../data/types.js'
 import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
@@ -90,7 +90,7 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
       await actions.setStatus(id, status)
       onChanged()
     } catch (failure) {
-      setListError(failure instanceof PanelActionError ? failure.message : strings.contactActionFailed)
+      setListError(messageOf(failure, strings.contactActionFailed))
     } finally {
       setBusyId(null)
     }

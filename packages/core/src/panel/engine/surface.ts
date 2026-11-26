@@ -22,6 +22,12 @@ export const ENGINE_SURFACE: {
     'admin.components.views.contacts.path',
     // The panel's home replaces the engine's dashboard view.
     'admin.components.views.dashboard.Component',
+    'admin.components.views.service.Component',
+    'admin.components.views.service.path',
+    'admin.components.views.site.Component',
+    'admin.components.views.site.path',
+    'admin.components.views.team.Component',
+    'admin.components.views.team.path',
     'custom.subur',
     // The sidebar's sign-out link: the admin route plus the engine's logout route.
     'routes.admin',

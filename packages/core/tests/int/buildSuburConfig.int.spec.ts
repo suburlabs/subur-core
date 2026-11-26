@@ -38,6 +38,11 @@ describe('buildSuburConfig (graf de configuració, spec §3.2.1)', () => {
     expect(config.admin.components?.graphics).toEqual({ Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark: true } } })
     expect(config.admin.components?.Nav).toBe('@suburlabs/core/admin#PanelNav')
     expect(config.admin.components?.views?.dashboard?.Component).toBe('@suburlabs/core/admin#HomeView')
+    expect(config.admin.components?.views?.service).toEqual({ Component: '@suburlabs/core/admin#ServiceView', path: '/service' })
+    expect(config.admin.components?.views?.team).toEqual({ Component: '@suburlabs/core/admin#TeamView', path: '/team' })
+    expect(config.admin.components?.views?.site).toEqual({ Component: '@suburlabs/core/admin#SiteView', path: '/site' })
+    // The pages list says whether each page is published, not its slug.
+    expect(config.collections.find((c) => c.slug === 'pages')?.admin?.defaultColumns).toEqual(['title', '_status', 'updatedAt'])
     expect(config.admin.components?.beforeDashboard).toBeUndefined()
     expect(config.admin.importMap.importMapFile).toBe(path.resolve(baseDir, 'app/(subur)/admin/importMap.js'))
   })

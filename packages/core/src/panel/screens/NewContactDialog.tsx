@@ -3,7 +3,7 @@
 import { PlusIcon } from 'lucide-react'
 import { type FormEvent, type JSX, useId, useState } from 'react'
 
-import { type ContactActions, PanelActionError } from '../client/actions.js'
+import { type ContactActions, messageOf } from '../client/actions.js'
 import type { ContactChannel } from '../data/types.js'
 import type { PanelKey, PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
@@ -81,7 +81,7 @@ export function NewContactDialog({
       reset()
       onCreated(created.id)
     } catch (failure) {
-      setError(failure instanceof PanelActionError ? failure.message : strings.contactActionFailed)
+      setError(messageOf(failure, strings.contactActionFailed))
     } finally {
       setBusy(false)
     }

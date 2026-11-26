@@ -13,6 +13,12 @@ export class PanelActionError extends Error {
   }
 }
 
+/**
+ * What a screen shows for a failed write: the server's message (already in the user's language) for a `PanelActionError`,
+ * the screen's own `fallback` for anything else, so a network error's text never reaches the user.
+ */
+export const messageOf = (failure: unknown, fallback: string): string => (failure instanceof PanelActionError ? failure.message : fallback)
+
 export type ContactActions = {
   addNote(id: number, body: string): Promise<void>
   create(input: {
@@ -41,7 +47,7 @@ export type TeamActions = {
 const GENERIC_ERROR = 'The request failed.'
 
 /** The engine answers `{ errors: [{ message }] }`; one of our endpoints answers `{ message }`. */
-async function messageOf(response: Response): Promise<string> {
+async function serverMessageOf(response: Response): Promise<string> {
   try {
     const body: unknown = await response.json()
     if (typeof body === 'object' && body !== null) {
@@ -69,7 +75,7 @@ export function createRestActions(
       headers: { 'Content-Type': 'application/json' },
       method,
     })
-    if (!response.ok) throw new PanelActionError(await messageOf(response), response.status)
+    if (!response.ok) throw new PanelActionError(await serverMessageOf(response), response.status)
     return response.json().catch(() => undefined)
   }
 
