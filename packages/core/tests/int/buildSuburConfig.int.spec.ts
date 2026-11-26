@@ -34,7 +34,8 @@ describe('buildSuburConfig (graf de configuració, spec §3.2.1)', () => {
   })
   it('components d\'admin per cadena del paquet (importMap)', async () => {
     const config = await buildSuburConfig(siteConfig, { baseDir })
-    expect(config.admin.components?.graphics).toEqual({ Icon: '@suburlabs/core/admin#AdminIcon', Logo: '@suburlabs/core/admin#AdminLogo' })
+    expect(config.admin.components?.graphics).toEqual({ Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark: true } } })
+    expect(config.admin.components?.Nav).toBe('@suburlabs/core/admin#PanelNav')
     expect(JSON.stringify(config.admin.components?.beforeDashboard)).toContain('@suburlabs/core/admin#BeforeDashboard')
     expect(config.admin.importMap.importMapFile).toBe(path.resolve(baseDir, 'app/(subur)/admin/importMap.js'))
   })
@@ -43,6 +44,10 @@ describe('buildSuburConfig (graf de configuració, spec §3.2.1)', () => {
     expect(strings.filter(([, s]) => s.startsWith('@/'))).toEqual([])
     const rowLabels = strings.filter(([at]) => at.endsWith('.components.RowLabel')).map(([, s]) => s)
     expect(rowLabels.sort()).toEqual(['@suburlabs/core/admin#FooterRowLabel', '@suburlabs/core/admin#FooterRowLabel', '@suburlabs/core/admin#HeaderRowLabel'])
+  })
+  it('the panel.suburMark option reaches the sign-in logo', async () => {
+    const config = await buildSuburConfig(siteConfig, { baseDir, panel: { suburMark: false } })
+    expect(config.admin.components?.graphics?.Logo).toEqual({ path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark: false } })
   })
   it('correu de suport: hola@subur.dev per defecte, configurable', async () => {
     const def = await buildSuburConfig(siteConfig, { baseDir })

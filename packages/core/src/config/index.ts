@@ -56,6 +56,7 @@ export const migrationDirOf = (env: NodeJS.ProcessEnv): string =>
 export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel, support }: SuburConfigOptions): Promise<SanitizedConfig> {
   const defaultLocale = defaultLocaleOf(siteConfig)
   const supportEmail = support?.email ?? SUPPORT_EMAIL_DEFAULT
+  const suburMark = panel?.suburMark ?? true
   return buildConfig({
     admin: {
       // Zona horària del panell (programador de publicacions, dates): la nostra per
@@ -71,7 +72,9 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
       // Components del panell per especificador del paquet: l'`importMap` del client els importa de `@suburlabs/core/admin`.
       components: {
         beforeDashboard: [{ path: '@suburlabs/core/admin#BeforeDashboard', serverProps: { supportEmail } }],
-        graphics: { Icon: '@suburlabs/core/admin#AdminIcon', Logo: '@suburlabs/core/admin#AdminLogo' },
+        graphics: { Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark } } },
+        // The panel's sidebar replaces the engine's navigation on every screen of its default template.
+        Nav: '@suburlabs/core/admin#PanelNav',
       },
       importMap: { baseDir, importMapFile: path.resolve(baseDir, 'app/(subur)/admin/importMap.js') },
       livePreview: {
@@ -87,7 +90,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
     collections: [createPages(siteConfig), Media, Users],
     cookiePrefix: 'subur',
     cors: [getServerSideURL()].filter(Boolean),
-    custom: { subur: { demo: demo ?? process.env.SUBUR_DEMO === '1', suburMark: panel?.suburMark ?? true, supportEmail } },
+    custom: { subur: { demo: demo ?? process.env.SUBUR_DEMO === '1', suburMark, supportEmail } },
     db: postgresAdapter({
       migrationDir: migrationDirOf(process.env),
       pool: { connectionString: process.env.DATABASE_URL || '' },

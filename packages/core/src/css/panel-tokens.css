@@ -19,6 +19,26 @@
   --panel-ok: oklch(0.42 0.09 165);
   --panel-ok-soft: oklch(0.95 0.035 165);
 
+  /* The rest of the shadcn token set, derived from the palette above. Each `var()` resolves on <html>, where the dark
+     block also applies, so one definition serves both themes; only the destructive red has its own dark value. */
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.577 0.245 27.325);
+  --input: var(--border);
+  --ring: var(--panel-brand);
+  --radius: 0.5rem;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--panel-brand);
+
   --panel-font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --panel-font-serif: 'Instrument Serif', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
   --panel-font-wordmark: 'Young Serif', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
@@ -42,4 +62,5 @@
   --panel-warm-soft: oklch(0.33 0.05 75);
   --panel-ok: oklch(0.82 0.1 165);
   --panel-ok-soft: oklch(0.32 0.045 165);
+  --destructive: oklch(0.704 0.191 22.216);
 }

@@ -1,0 +1,40 @@
+import type { ServerProps } from 'payload'
+import { siteConfig } from 'subur-site-config'
+
+import { stringsFor } from '../i18n/strings.js'
+import { panelOptionsOf } from '../options.js'
+import { resolveSections } from '../sections.js'
+import { panelRoleOf } from '../views/context.js'
+import { NavDrawer } from './NavDrawer.js'
+import { Sidebar } from './Sidebar.js'
+import { ThemeToggle } from './ThemeToggle.js'
+
+/**
+ * The engine's `admin.components.Nav` (`'@suburlabs/core/admin#PanelNav'`): the panel's sidebar on every screen of the
+ * engine's default template, ours included. Server component: reads the user, the contracted modules (`subscription`,
+ * local API) and the panel options, and renders `Sidebar` inside the engine's navigation column.
+ */
+export async function PanelNav({ i18n, payload, user }: ServerProps) {
+  if (!user) return null
+  const strings = stringsFor(i18n.language)
+  const { demo, suburMark } = panelOptionsOf(payload.config)
+  const subscription = await payload.findGlobal({ depth: 0, slug: 'subscription' })
+  const moduleIds = (subscription.modules ?? []).filter((id): id is string => typeof id === 'string')
+  // The contacts agenda (task 7) fills this in.
+  const newContacts = 0
+
+  return (
+    <NavDrawer closeLabel={strings.closeMenu}>
+      <Sidebar
+        demo={demo}
+        newContacts={newContacts}
+        sections={resolveSections({ moduleIds, role: panelRoleOf(user) })}
+        site={{ logoMark: siteConfig.assets.logoMark, name: siteConfig.name }}
+        strings={strings}
+        suburMark={suburMark}
+        themeToggle={<ThemeToggle dark={strings.themeDark} label={strings.themeLabel} light={strings.themeLight} />}
+        user={{ name: user.name || user.email }}
+      />
+    </NavDrawer>
+  )
+}

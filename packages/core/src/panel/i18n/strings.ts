@@ -4,6 +4,7 @@
  */
 const ca = {
   clientPanel: 'Panell del client',
+  closeMenu: 'Tanca el menú',
   demoBlocked: 'A la demo no es desa',
   demoNotice: 'Demo amb dades fictícies',
   groupClients: 'Clients',
@@ -15,6 +16,7 @@ const ca = {
   navContacts: 'Contactes',
   navHelp: 'Ajuda',
   navHome: 'Inici',
+  navLabel: 'Seccions del panell',
   navMedia: 'Mitjans',
   navPages: 'Pàgines',
   navRedirects: 'Redireccions',
@@ -25,11 +27,13 @@ const ca = {
   navTeam: 'Equip',
   navUsers: 'Usuaris',
   themeDark: 'Fosc',
+  themeLabel: 'Tema',
   themeLight: 'Clar',
 }
 
 const es: Record<keyof typeof ca, string> = {
   clientPanel: 'Panel del cliente',
+  closeMenu: 'Cierra el menú',
   demoBlocked: 'En la demo no se guarda',
   demoNotice: 'Demo con datos ficticios',
   groupClients: 'Clientes',
@@ -41,6 +45,7 @@ const es: Record<keyof typeof ca, string> = {
   navContacts: 'Contactos',
   navHelp: 'Ayuda',
   navHome: 'Inicio',
+  navLabel: 'Secciones del panel',
   navMedia: 'Medios',
   navPages: 'Páginas',
   navRedirects: 'Redirecciones',
@@ -51,11 +56,13 @@ const es: Record<keyof typeof ca, string> = {
   navTeam: 'Equipo',
   navUsers: 'Usuarios',
   themeDark: 'Oscuro',
+  themeLabel: 'Tema',
   themeLight: 'Claro',
 }
 
 const en: Record<keyof typeof ca, string> = {
   clientPanel: 'Client panel',
+  closeMenu: 'Close the menu',
   demoBlocked: 'Nothing is saved in the demo',
   demoNotice: 'Demo with fictitious data',
   groupClients: 'Clients',
@@ -67,6 +74,7 @@ const en: Record<keyof typeof ca, string> = {
   navContacts: 'Contacts',
   navHelp: 'Help',
   navHome: 'Home',
+  navLabel: 'Panel sections',
   navMedia: 'Media',
   navPages: 'Pages',
   navRedirects: 'Redirects',
@@ -77,6 +85,7 @@ const en: Record<keyof typeof ca, string> = {
   navTeam: 'Team',
   navUsers: 'Users',
   themeDark: 'Dark',
+  themeLabel: 'Theme',
   themeLight: 'Light',
 }
 

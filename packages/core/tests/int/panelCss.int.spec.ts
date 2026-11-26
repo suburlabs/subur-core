@@ -46,6 +46,27 @@ describe('admin panel theme', () => {
     expect(layout.indexOf("import './panel.css'")).toBeLessThan(layout.indexOf("import './custom.scss'"))
   })
 
+  it('the generated panel.css feeds Tailwind only from the built panel', () => {
+    const generated = read('templates/generated/src/app/(subur)/panel.css')
+    expect([...generated.matchAll(/@source '([^']+)'/g)].map((m) => m[1])).toEqual(['../../../node_modules/@suburlabs/core/dist/panel'])
+  })
+
+  it('ships the shadcn token set, derived from the palette, and exposes it to Tailwind', () => {
+    for (const name of ['card-foreground', 'popover', 'popover-foreground', 'secondary', 'secondary-foreground', 'accent-foreground', 'destructive', 'input', 'ring', 'sidebar-foreground', 'sidebar-primary', 'sidebar-primary-foreground', 'sidebar-accent', 'sidebar-accent-foreground', 'sidebar-border', 'sidebar-ring']) {
+      expect(tokens, name).toMatch(new RegExp(`--${name}:`))
+      expect(entry, name).toContain(`--color-${name}: var(--${name});`)
+    }
+    expect(tokens).toContain('--radius: 0.5rem')
+    expect(tokens).toContain('--destructive: oklch(0.577 0.245 27.325)')
+    expect(dark).toContain('--destructive: oklch(0.704 0.191 22.216)')
+  })
+
+  it('scopes the reset the shadcn components need to the panel\'s own elements', () => {
+    const base = /@layer base \{([\s\S]*?)\n\}/.exec(entry)
+    expect(base).not.toBeNull()
+    for (const rule of base![1].matchAll(/^\s*([^{}\n]+)\{/gm)) expect(rule[1], rule[1]).toMatch(/^:where\(\[data-panel\]/)
+  })
+
   it('panel.css is a generated file', () => {
     expect(GENERATED_FILES).toContain('src/app/(subur)/panel.css')
   })

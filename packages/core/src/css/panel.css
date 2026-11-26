@@ -31,10 +31,76 @@
   --color-panel-warm-soft: var(--panel-warm-soft);
   --color-panel-ok: var(--panel-ok);
   --color-panel-ok-soft: var(--panel-ok-soft);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 
   --font-sans: var(--panel-font-sans);
   --font-serif: var(--panel-font-serif);
   --font-wordmark: var(--panel-font-wordmark);
+}
+
+/* The engine sets <html> to 13px (12px up to 1024px wide), so Tailwind's rem-based spacing and type would shrink every panel
+   component. The panel's scale is pinned in px instead: the same measures as with a 16px root. */
+@theme {
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 36px;
+}
+
+/* The part of Tailwind's reset (preflight) that the panel's shadcn components rely on, scoped to the elements marked
+   `data-panel`: the engine's own screens never receive it. Zero specificity (`:where`), so any utility wins. */
+@layer base {
+  :where([data-panel], [data-panel] *, [data-panel] ::before, [data-panel] ::after) {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  :where([data-panel] ul, [data-panel] ol) {
+    list-style: none;
+  }
+  :where([data-panel] a) {
+    color: inherit;
+    text-decoration: inherit;
+  }
+  :where([data-panel] button, [data-panel] input, [data-panel] select, [data-panel] textarea) {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    background-color: transparent;
+    border-radius: 0;
+  }
+  :where([data-panel] button) {
+    cursor: pointer;
+  }
+  :where([data-panel] img, [data-panel] svg) {
+    display: block;
+    vertical-align: middle;
+  }
 }
 
 /* Served by the core's asset route (`/_subur/*` → `dist/assets`): no request to a third-party font host. */
