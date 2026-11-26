@@ -755,7 +755,7 @@ export interface RichTextSectionBlock {
 export interface User {
   id: number;
   name?: string | null;
-  role: 'superadmin' | 'admin';
+  role: 'superadmin' | 'admin' | 'member';
   updatedAt: string;
   createdAt: string;
   email: string;

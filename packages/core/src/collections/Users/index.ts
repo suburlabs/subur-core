@@ -1,24 +1,26 @@
 import type { CollectionConfig } from 'payload'
 
 import { authenticated } from '../../access/authenticated.js'
-import { isSuperAdmin, isSuperAdminField, isSuperAdminOrSelf } from '../../access/roles.js'
+import { isOwnerOrSuperAdmin } from '../../access/roles.js'
 import { adminLabel } from '../../i18n/adminLabel.js'
 
+import { canSetRole, manageUsers, readOrUpdateUsers } from './access.js'
+import { guardTeamChanges } from './hooks/guardTeamChanges.js'
+import { protectLastOwnerOnChange, protectLastOwnerOnDelete } from './hooks/protectLastOwner.js'
 import {
   protectLastSuperAdminOnChange,
   protectLastSuperAdminOnDelete,
 } from './hooks/protectLastSuperAdmin.js'
-import { requireSuperAdminToCreate } from './hooks/requireSuperAdminToCreate.js'
 
 export const Users: CollectionConfig = {
   slug: 'users',
   access: {
     admin: authenticated,
-    create: isSuperAdmin,
-    delete: isSuperAdmin,
-    read: isSuperAdminOrSelf,
-    unlock: isSuperAdmin,
-    update: isSuperAdminOrSelf,
+    create: isOwnerOrSuperAdmin,
+    delete: manageUsers,
+    read: readOrUpdateUsers,
+    unlock: manageUsers,
+    update: readOrUpdateUsers,
   },
   admin: {
     defaultColumns: ['name', 'email', 'role'],
@@ -31,7 +33,7 @@ export const Users: CollectionConfig = {
   // Tapa la ruta de «primer usuari» del motor: les rutes pròpies es registren
   // abans que les seves i el despatxador pren la primera que coincideix
   // (`dist/collections/config/sanitize.js` i `dist/utilities/handleEndpoints.js`
-  // del paquet instal·lat). Qui garanteix el tancament és `requireSuperAdminToCreate`;
+  // del paquet instal·lat). Qui garanteix el tancament és `guardTeamChanges`;
   // això només evita que la ruta existeixi.
   endpoints: [
     {
@@ -53,7 +55,7 @@ export const Users: CollectionConfig = {
     {
       name: 'role',
       type: 'select',
-      access: { create: isSuperAdminField, update: isSuperAdminField },
+      access: { create: canSetRole, update: canSetRole },
       defaultValue: 'admin',
       label: adminLabel({ ca: 'Rol', en: 'Role', es: 'Rol' }),
       options: [
@@ -66,12 +68,12 @@ export const Users: CollectionConfig = {
           value: 'superadmin',
         },
         {
-          label: adminLabel({
-            ca: 'Administrador (client)',
-            en: 'Admin (client)',
-            es: 'Administrador (cliente)',
-          }),
+          label: adminLabel({ ca: 'Propietari', en: 'Owner', es: 'Propietario' }),
           value: 'admin',
+        },
+        {
+          label: adminLabel({ ca: "Membre de l'equip", en: 'Team member', es: 'Miembro del equipo' }),
+          value: 'member',
         },
       ],
       required: true,
@@ -79,9 +81,9 @@ export const Users: CollectionConfig = {
     },
   ],
   hooks: {
-    beforeChange: [protectLastSuperAdminOnChange],
-    beforeDelete: [protectLastSuperAdminOnDelete],
-    beforeOperation: [requireSuperAdminToCreate],
+    beforeChange: [protectLastSuperAdminOnChange, protectLastOwnerOnChange],
+    beforeDelete: [protectLastSuperAdminOnDelete, protectLastOwnerOnDelete],
+    beforeOperation: [guardTeamChanges],
   },
   timestamps: true,
 }
