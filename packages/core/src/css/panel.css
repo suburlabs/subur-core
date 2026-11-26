@@ -84,6 +84,9 @@
     margin: 0;
     padding: 0;
     border: 0 solid;
+    /* shadcn's own default border colour (its global rule sets it on every element), scoped: a bare `border` (cards,
+       outline buttons, the list) takes the palette's line colour instead of the text colour. */
+    border-color: var(--border);
   }
   :where(ul, ol):where([data-panel], [data-panel] *, [data-slot], [data-slot] *) {
     list-style: none;

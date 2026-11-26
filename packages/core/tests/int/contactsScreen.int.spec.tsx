@@ -1,0 +1,206 @@
+// core/packages/core/tests/int/contactsScreen.int.spec.tsx — the contacts agenda, rendered with fixed data and mocked actions
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
+
+import { type ContactActions, PanelActionError } from '../../src/panel/client/actions.js'
+import { emptyContacts, fullContacts } from '../../src/panel/data/fixtures.js'
+import type { ContactDetail, ContactsData, ContactsTab } from '../../src/panel/data/types.js'
+import { panelStrings } from '../../src/panel/i18n/strings.js'
+import { ContactsScreen } from '../../src/panel/screens/ContactsScreen.js'
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ usePathname: () => '/admin/contacts', useRouter: () => router }))
+
+const ca = panelStrings.ca
+/** Three days after contact 1 arrived, a day and a half after contact 3 was contacted. */
+const NOW = '2026-01-15T09:00:00.000Z'
+
+type MockActions = { [K in keyof ContactActions]: Mock<ContactActions[K]> }
+let mock: MockActions
+let onChanged: Mock<() => void>
+
+beforeEach(() => {
+  mock = {
+    addNote: vi.fn<ContactActions['addNote']>().mockResolvedValue(undefined),
+    create: vi.fn<ContactActions['create']>().mockResolvedValue({ id: 99 }),
+    remove: vi.fn<ContactActions['remove']>().mockResolvedValue(undefined),
+    setAssignee: vi.fn<ContactActions['setAssignee']>().mockResolvedValue(undefined),
+    setFollowUp: vi.fn<ContactActions['setFollowUp']>().mockResolvedValue(undefined),
+    setStatus: vi.fn<ContactActions['setStatus']>().mockResolvedValue(undefined),
+    setSubject: vi.fn<ContactActions['setSubject']>().mockResolvedValue(undefined),
+  }
+  onChanged = vi.fn<() => void>()
+  router.push.mockClear()
+  router.refresh.mockClear()
+})
+
+afterEach(cleanup)
+
+const show = (data: ContactsData = fullContacts) =>
+  render(<ContactsScreen actions={mock} data={data} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+
+const selected = fullContacts.selected as ContactDetail
+const withSelected = (rest: Partial<ContactDetail>): ContactsData => ({ ...fullContacts, selected: { ...selected, ...rest } })
+const withMessage = (message: string) => withSelected({ message })
+const row = (id: number) => screen.getByTestId(`contact-row-${id}`)
+
+describe('contacts screen', () => {
+  it('renders rows with name, status pill and waiting time', () => {
+    show()
+    const first = within(row(1))
+    expect(first.getByText('Carla Mostra')).toBeTruthy()
+    expect(first.getByText(ca.contactStatusNew)).toBeTruthy()
+    expect(first.getByText('Espera des de fa 3 dies')).toBeTruthy()
+    expect(first.getByText(ca.contactUnassigned)).toBeTruthy()
+
+    const third = within(row(3))
+    expect(third.getByText('Contacte 3')).toBeTruthy()
+    expect(third.getByText(ca.contactStatusContacted)).toBeTruthy()
+    expect(third.getByText('Espera des de fa 1 dia')).toBeTruthy()
+    expect(third.getByText('Ada Prova')).toBeTruthy()
+    // A closed contact says when it closed, not how long it waits.
+    expect(within(row(5)).getByText(/^Tancat el /)).toBeTruthy()
+  })
+
+  it('shows «Sense nom» for a contact without a name', () => {
+    show()
+    expect(screen.getByText(ca.contactNoName)).toBeTruthy()
+    expect(within(row(2)).getByText(ca.contactNoName)).toBeTruthy()
+  })
+
+  it('shows the three figures and the tab counts it is given', () => {
+    show()
+    const figures = within(screen.getByRole('region', { name: ca.contactsFiguresLabel }))
+    expect(figures.getByText(ca.contactsTodoHint)).toBeTruthy()
+    expect(within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      `${ca.contactsTabTodo}2`,
+      `${ca.contactsTabActive}2`,
+      `${ca.contactsTabClosed}2`,
+      `${ca.contactsTabAll}6`,
+    ])
+  })
+
+  it('the advance button moves new to contacted and then refreshes', async () => {
+    show()
+    fireEvent.click(screen.getAllByRole('button', { name: ca.contactAdvance })[0] as HTMLElement)
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(mock.setStatus).toHaveBeenCalledWith(1, 'contacted')
+  })
+
+  it('a quoted, won or lost contact has no advance button in its row', () => {
+    show()
+    for (const id of [4, 5, 6]) expect(within(row(id)).queryByRole('button', { name: ca.contactAdvance })).toBeNull()
+    expect(within(row(3)).getByRole('button', { name: ca.contactAdvance })).toBeTruthy()
+  })
+
+  it('a member sees no delete button', () => {
+    show(withSelected({ canDelete: false }))
+    expect(screen.queryByRole('button', { name: ca.contactDelete })).toBeNull()
+  })
+
+  it('an owner deletes after confirming, and the contact closes', async () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: ca.contactDelete }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(ca.contactDeleteTitle)).toBeTruthy()
+    expect(mock.remove).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.contactDelete }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(mock.remove).toHaveBeenCalledWith(3)
+    expect(router.push).toHaveBeenCalledWith('/admin/contacts?tab=all')
+  })
+
+  it('a failing action shows the server message and does not refresh', async () => {
+    mock.setStatus.mockRejectedValue(new PanelActionError('A la demo no es desa', 403))
+    show()
+    fireEvent.click(screen.getAllByRole('button', { name: ca.contactAdvance })[0] as HTMLElement)
+    expect(await screen.findByText('A la demo no es desa')).toBeTruthy()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('a failure without a server message shows the generic one', async () => {
+    mock.addNote.mockRejectedValue(new TypeError('Failed to fetch'))
+    show()
+    fireEvent.change(screen.getByLabelText(ca.contactNoteLabel), { target: { value: 'Truco demà' } })
+    fireEvent.click(screen.getByRole('button', { name: ca.contactNoteAdd }))
+    expect(await screen.findByText(ca.contactActionFailed)).toBeTruthy()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('adds a note to the open contact', async () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: ca.contactNoteAdd }))
+    expect(await screen.findByText(ca.contactNoteEmpty)).toBeTruthy()
+    expect(mock.addNote).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText(ca.contactNoteLabel), { target: { value: '  Truco demà  ' } })
+    fireEvent.click(screen.getByRole('button', { name: ca.contactNoteAdd }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(mock.addNote).toHaveBeenCalledWith(3, 'Truco demà')
+  })
+
+  it('shows the notes, with the agency by name and a missing author as such, and the history', () => {
+    show(withSelected({ notes: [...selected.notes, { author: null, body: 'Nota sense autor', createdAt: NOW, id: 'n3' }] }))
+    const detail = within(screen.getByTestId('contact-detail'))
+    expect(detail.getByText('Trucada feta, demana pressupost.')).toBeTruthy()
+    expect(detail.getByText(/^Subur/)).toBeTruthy()
+    expect(detail.getByText(new RegExp(`^${ca.contactNoteAuthorless}`))).toBeTruthy()
+    expect(detail.getByText('per Ada Prova')).toBeTruthy()
+  })
+
+  it('renders a hostile message as text', () => {
+    show(withMessage('<img src=x onerror=alert(1)>' + 'a'.repeat(5000)))
+    expect(document.querySelector('img')).toBeNull()
+    expect(screen.getByTestId('contact-message').textContent).toContain('<img src=x')
+  })
+
+  it('an empty tab explains itself', () => {
+    show(emptyContacts)
+    expect(screen.getByText(ca.contactsEmptyTodo)).toBeTruthy()
+    expect(screen.getByText(ca.contactsEmptyTodoHint)).toBeTruthy()
+    expect(screen.queryByTestId(/^contact-row-/)).toBeNull()
+  })
+
+  it('every tab has its own empty state, and a search with no result says so', () => {
+    const cases: [ContactsTab, string][] = [
+      ['active', ca.contactsEmptyActive],
+      ['closed', ca.contactsEmptyClosed],
+      ['all', ca.contactsEmptyAll],
+    ]
+    for (const [tab, text] of cases) {
+      show({ ...emptyContacts, tab })
+      expect(screen.getByText(text)).toBeTruthy()
+      cleanup()
+    }
+    show({ ...emptyContacts, query: 'zzz', tab: 'all' })
+    expect(screen.getByText(ca.contactsEmptySearch)).toBeTruthy()
+  })
+
+  it('the state lives in the URL: tabs, search and opening a contact navigate', () => {
+    show()
+    fireEvent.mouseDown(screen.getByRole('tab', { name: new RegExp(`^${ca.contactsTabActive}`) }))
+    expect(router.push).toHaveBeenLastCalledWith('/admin/contacts?tab=active')
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'carla' } })
+    fireEvent.submit(screen.getByRole('search'))
+    expect(router.push).toHaveBeenLastCalledWith('/admin/contacts?tab=all&q=carla')
+
+    fireEvent.click(within(row(1)).getByRole('link', { name: 'Carla Mostra' }))
+    expect(router.push).toHaveBeenLastCalledWith('/admin/contacts?tab=all&id=1')
+  })
+
+  it('creates a contact by hand, asking first for a name, an email or a phone', async () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: ca.contactNew }))
+    const dialog = await screen.findByRole('dialog', { name: ca.contactNew })
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.contactCreate }))
+    expect(await within(dialog).findByText(ca.contactNeedsIdentity)).toBeTruthy()
+    expect(mock.create).not.toHaveBeenCalled()
+
+    fireEvent.change(within(dialog).getByLabelText(ca.contactName), { target: { value: 'Dani Inventat' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.contactCreate }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(mock.create).toHaveBeenCalledWith({ channel: 'phone', name: 'Dani Inventat' })
+    expect(router.push).toHaveBeenLastCalledWith('/admin/contacts?tab=todo&id=99')
+  })
+})

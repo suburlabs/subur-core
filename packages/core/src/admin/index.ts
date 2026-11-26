@@ -5,3 +5,4 @@ export { default as BeforeDashboard } from '../components/BeforeDashboard/index.
 export { RowLabel as HeaderRowLabel } from '../Header/RowLabel.js'
 export { RowLabel as FooterRowLabel } from '../Footer/RowLabel.js'
 export { PanelNav } from '../panel/shell/PanelNav.js'
+export { ContactsView } from '../panel/views/ContactsView.js'

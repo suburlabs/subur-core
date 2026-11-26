@@ -18,6 +18,9 @@ export const ENGINE_SURFACE: {
     'admin.components.graphics.Icon',
     'admin.components.graphics.Logo',
     'admin.components.beforeDashboard',
+    // The panel's own screens: custom admin views by path.
+    'admin.components.views.contacts.Component',
+    'admin.components.views.contacts.path',
     'custom.subur',
     // The sidebar's sign-out link: the admin route plus the engine's logout route.
     'routes.admin',
@@ -48,7 +51,8 @@ export const ENGINE_SURFACE: {
     '--bg-color',
     '--color',
     '--hover-bg',
-    // Read by the shell: the navigation column's width and the header band the sidebar's header lines up with.
+    // Read by the shell: the navigation column's width and the header band the sidebar's header lines up with. The own
+    // screens take the engine's horizontal gutter too, so they line up with its header.
     '--nav-width',
     '--app-header-height',
     '--gutter-h',

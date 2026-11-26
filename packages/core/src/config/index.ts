@@ -76,6 +76,8 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
         graphics: { Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark } } },
         // The panel's sidebar replaces the engine's navigation on every screen of its default template.
         Nav: '@suburlabs/core/admin#PanelNav',
+        // The panel's own screens, inside the engine's default template (`PanelFrame`).
+        views: { contacts: { Component: '@suburlabs/core/admin#ContactsView', path: '/contacts' } },
       },
       importMap: { baseDir, importMapFile: path.resolve(baseDir, 'app/(subur)/admin/importMap.js') },
       livePreview: {
