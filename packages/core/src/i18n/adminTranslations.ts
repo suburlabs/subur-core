@@ -1,3 +1,4 @@
+import { panelStrings } from '../panel/i18n/strings.js'
 import type { SupportedLocale } from './catalog.js'
 
 /**
@@ -38,6 +39,7 @@ const localeInactive = (email: string): Record<SupportedLocale, string> => ({
 })
 
 type DashboardKey = keyof typeof es | 'localeInactive'
+type PanelKey = keyof typeof panelStrings.ca
 
 const ca: Record<Exclude<DashboardKey, 'localeInactive'>, string> = {
   editPagesBody:
@@ -116,14 +118,14 @@ const redirectsCa: Record<RedirectsKey, string> = {
 type PanelTranslations = {
   general: Record<GeneralKey, string>
   'plugin-redirects'?: Record<RedirectsKey, string>
-  subur: Record<DashboardKey, string>
+  subur: Record<DashboardKey | PanelKey, string>
 }
 
 export const adminTranslations = (supportEmail: string): Record<SupportedLocale, PanelTranslations> => {
   const inactive = localeInactive(supportEmail)
   return {
-    ca: { general: generalCa, 'plugin-redirects': redirectsCa, subur: { ...ca, localeInactive: inactive.ca } },
-    en: { general: generalEn, subur: { ...en, localeInactive: inactive.en } },
-    es: { general: generalEs, subur: { ...es, localeInactive: inactive.es } },
+    ca: { general: generalCa, 'plugin-redirects': redirectsCa, subur: { ...ca, ...panelStrings.ca, localeInactive: inactive.ca } },
+    en: { general: generalEn, subur: { ...en, ...panelStrings.en, localeInactive: inactive.en } },
+    es: { general: generalEs, subur: { ...es, ...panelStrings.es, localeInactive: inactive.es } },
   }
 }

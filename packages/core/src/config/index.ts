@@ -26,12 +26,19 @@ import { defaultLocaleOf, type SiteConfig } from '../site/index.js'
 import { ensureSuperAdmin } from '../utilities/ensureSuperAdmin.js'
 import { getServerSideURL } from '../utilities/getURL.js'
 import { shouldRunMigrations } from '../utilities/migrationsGate.js'
+import { SUPPORT_EMAIL_DEFAULT } from '../panel/options.js'
 import { createPages } from './pages.js'
 import { createSubscription } from './subscription.js'
 
 export { createPages, createSubscription, plugins, seoGenerators }
-export const SUPPORT_EMAIL_DEFAULT = 'hola@subur.dev'
-export type SuburConfigOptions = { baseDir: string; support?: { email: string } }
+export { SUPPORT_EMAIL_DEFAULT }
+export type SuburConfigOptions = {
+  baseDir: string
+  /** Demo mode (restricts only). Defaults to `SUBUR_DEMO=1`: the client's `payload.config.ts` is an exact template and cannot pass it. */
+  demo?: boolean
+  panel?: { suburMark?: boolean }
+  support?: { email: string }
+}
 
 /**
  * Ruling P24, corregit a la ronda 2 (D1, D11, D26): el CLI del motor importa la configuració **abans** de posar
@@ -46,7 +53,7 @@ export const migrationDirOf = (env: NodeJS.ProcessEnv): string =>
  * La configuració sencera del CMS d'un client a partir de la seva `siteConfig` (spec §3.2.1). `baseDir` és el `src/`
  * del client: hi viuen l'`importMap` del panell i els seus components.
  */
-export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, support }: SuburConfigOptions): Promise<SanitizedConfig> {
+export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel, support }: SuburConfigOptions): Promise<SanitizedConfig> {
   const defaultLocale = defaultLocaleOf(siteConfig)
   const supportEmail = support?.email ?? SUPPORT_EMAIL_DEFAULT
   return buildConfig({
@@ -80,6 +87,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, support }: S
     collections: [createPages(siteConfig), Media, Users],
     cookiePrefix: 'subur',
     cors: [getServerSideURL()].filter(Boolean),
+    custom: { subur: { demo: demo ?? process.env.SUBUR_DEMO === '1', suburMark: panel?.suburMark ?? true, supportEmail } },
     db: postgresAdapter({
       migrationDir: migrationDirOf(process.env),
       pool: { connectionString: process.env.DATABASE_URL || '' },
