@@ -9,7 +9,8 @@ import type { HomeData } from './types.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const LATEST = 5
-const TODAY_LIMIT = 50
+/** The most contacts the «to do today» list shows; the help's figures guide states it. */
+export const TODAY_LIMIT = 50
 
 /**
  * The home screen. Contacts and pages are read with the caller's access; only the `service` block opens

@@ -1,5 +1,5 @@
 /**
- * Panel strings (sidebar, groups, theme, demo, contacts agenda, home, service, team, site settings). New strings address the user informally.
+ * Panel strings (sidebar, groups, theme, demo, contacts agenda, home, service, team, site settings, help). New strings address the user informally.
  * Each later task adds its own keys to all three languages; the test checks they stay in sync.
  */
 const ca = {
@@ -92,6 +92,11 @@ const ca = {
   groupContent: 'Contingut',
   groupOperator: 'Operador',
   groupService: 'Servei',
+  helpBack: 'Totes les guies',
+  helpGuidesLabel: 'Guies',
+  helpLead: 'Guies curtes per fer les coses del dia a dia al panell.',
+  helpSteps: 'Passos',
+  helpSupportTitle: 'Necessites més ajuda?',
   homeFigureReceived: 'Contactes rebuts',
   homeFigureVisits: 'Visites a la web',
   homeFiguresLabel: 'Xifres',
@@ -280,6 +285,11 @@ const es: Record<keyof typeof ca, string> = {
   groupContent: 'Contenido',
   groupOperator: 'Operador',
   groupService: 'Servicio',
+  helpBack: 'Todas las guías',
+  helpGuidesLabel: 'Guías',
+  helpLead: 'Guías cortas para hacer las cosas del día a día en el panel.',
+  helpSteps: 'Pasos',
+  helpSupportTitle: '¿Necesitas más ayuda?',
   homeFigureReceived: 'Contactos recibidos',
   homeFigureVisits: 'Visitas a la web',
   homeFiguresLabel: 'Cifras',
@@ -468,6 +478,11 @@ const en: Record<keyof typeof ca, string> = {
   groupContent: 'Content',
   groupOperator: 'Operator',
   groupService: 'Service',
+  helpBack: 'All guides',
+  helpGuidesLabel: 'Guides',
+  helpLead: 'Short guides for everyday tasks in the panel.',
+  helpSteps: 'Steps',
+  helpSupportTitle: 'Need more help?',
   homeFigureReceived: 'Contacts received',
   homeFigureVisits: 'Website visits',
   homeFiguresLabel: 'Figures',

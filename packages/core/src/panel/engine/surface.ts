@@ -22,6 +22,12 @@ export const ENGINE_SURFACE: {
     'admin.components.views.contacts.path',
     // The panel's home replaces the engine's dashboard view.
     'admin.components.views.dashboard.Component',
+    // Help: the list matches only its exact path; the guides take the slug as a dynamic segment.
+    'admin.components.views.help.Component',
+    'admin.components.views.help.exact',
+    'admin.components.views.help.path',
+    'admin.components.views.helpGuide.Component',
+    'admin.components.views.helpGuide.path',
     'admin.components.views.service.Component',
     'admin.components.views.service.path',
     'admin.components.views.site.Component',

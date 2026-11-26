@@ -80,6 +80,9 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
         views: {
           contacts: { Component: '@suburlabs/core/admin#ContactsView', path: '/contacts' },
           dashboard: { Component: '@suburlabs/core/admin#HomeView' },
+          // `exact`: the engine matches a path as a prefix, so `/help` would otherwise also take `/help/<slug>`.
+          help: { Component: '@suburlabs/core/admin#HelpView', exact: true, path: '/help' },
+          helpGuide: { Component: '@suburlabs/core/admin#HelpView', path: '/help/:slug' },
           service: { Component: '@suburlabs/core/admin#ServiceView', path: '/service' },
           site: { Component: '@suburlabs/core/admin#SiteView', path: '/site' },
           team: { Component: '@suburlabs/core/admin#TeamView', path: '/team' },

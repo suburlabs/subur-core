@@ -23,9 +23,9 @@ export const testimonialsBlock: Block = {
       type: 'array',
       admin: {
         description: adminLabel({
-          ca: 'Publiqui només opinions reals i amb permís de qui les signa. No n’inventi cap.',
+          ca: 'Publica només opinions reals i amb permís de qui les signa. No n’inventis cap.',
           en: 'Publish only real reviews, with permission from whoever signed them. Never make one up.',
-          es: 'Publique solo opiniones reales y con permiso de quien las firma. No invente ninguna.',
+          es: 'Publica solo opiniones reales y con permiso de quien las firma. No inventes ninguna.',
         }),
       },
       fields: [
