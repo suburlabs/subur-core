@@ -1,0 +1,124 @@
+import type { Where } from 'payload'
+
+import type { Contact } from '../../types/subur-types.js'
+import type { PanelContext } from '../views/context.js'
+import { callerOf, type People, readPeople } from './team.js'
+import { dayOfStored } from './today.js'
+import type {
+  ContactChannel,
+  ContactDetail,
+  ContactRow,
+  ContactsData,
+  ContactsTab,
+  ContactStatus,
+} from './types.js'
+
+export const CONTACTS_PAGE_SIZE = 25
+
+/** The statuses each tab shows; `all` has no filter. */
+export const TAB_STATUSES: Record<Exclude<ContactsTab, 'all'>, ContactStatus[]> = {
+  active: ['contacted', 'quoted'],
+  closed: ['won', 'lost'],
+  todo: ['new'],
+}
+
+const tabWhere = (tab: ContactsTab): Where => (tab === 'all' ? {} : { status: { in: TAB_STATUSES[tab] } })
+
+/** The query matches as plain text: `%`, `_` and the escape character would otherwise act as `like` wildcards. */
+const escapeLike = (text: string): string => text.replace(/[\\%_]/g, (char) => `\\${char}`)
+
+const searchWhere = (query: string): Where => {
+  const text = query.trim()
+  if (text === '') return {}
+  const like = escapeLike(text)
+  return { or: [{ name: { contains: like } }, { email: { contains: like } }, { phone: { contains: like } }] }
+}
+
+export function toRow(doc: Contact, people: People): ContactRow {
+  const lastLine = doc.history?.at(-1)
+  return {
+    assignee: people.teamRef(doc.assignee),
+    channel: doc.channel as ContactChannel,
+    createdAt: doc.createdAt,
+    email: doc.email ?? null,
+    followUpOn: dayOfStored(doc.followUpOn),
+    id: doc.id,
+    name: doc.name ?? null,
+    phone: doc.phone ?? null,
+    status: doc.status as ContactStatus,
+    subject: doc.subject ?? null,
+    waitingSince: lastLine?.at ?? doc.createdAt,
+  }
+}
+
+function toDetail(doc: Contact, people: People, canDelete: boolean): ContactDetail {
+  return {
+    ...toRow(doc, people),
+    canDelete,
+    history: (doc.history ?? []).map((line) => ({
+      at: line.at,
+      by: people.actorName(line.by),
+      from: (line.from as ContactStatus | null | undefined) ?? null,
+      to: line.to as ContactStatus,
+    })),
+    message: doc.message ?? null,
+    notes: (doc.notes ?? []).map((note, index) => ({
+      author: people.actorName(note.author),
+      body: note.body,
+      createdAt: note.createdAt ?? doc.createdAt,
+      id: note.id ?? String(index),
+    })),
+  }
+}
+
+/** The contacts agenda: one tab, a search and a page, the counts of every tab, the team and the open contact. */
+export async function getContactsData(
+  ctx: PanelContext,
+  q: { page: number; query: string; selectedId?: number; tab: ContactsTab },
+): Promise<ContactsData> {
+  const access = { overrideAccess: false, user: callerOf(ctx) } as const
+  const count = async (tab: ContactsTab) =>
+    (await ctx.payload.count({ collection: 'contacts', where: tabWhere(tab), ...access })).totalDocs
+
+  const [people, list, todo, active, closed, all, selected] = await Promise.all([
+    readPeople(ctx.payload),
+    ctx.payload.find({
+      collection: 'contacts',
+      depth: 0,
+      limit: CONTACTS_PAGE_SIZE,
+      page: Math.max(1, Math.floor(q.page) || 1),
+      sort: ['-createdAt', '-id'],
+      where: { and: [tabWhere(q.tab), searchWhere(q.query)] },
+      ...access,
+    }),
+    count('todo'),
+    count('active'),
+    count('closed'),
+    count('all'),
+    q.selectedId === undefined
+      ? null
+      : ctx.payload.findByID({ collection: 'contacts', depth: 0, id: q.selectedId, ...access }).catch(() => null),
+  ])
+
+  return {
+    counts: { active, all, closed, todo },
+    page: list.page ?? 1,
+    query: q.query,
+    rows: list.docs.map((doc) => toRow(doc, people)),
+    selected: selected ? toDetail(selected, people, ctx.user.role !== 'member') : null,
+    tab: q.tab,
+    team: people.team,
+    totalPages: Math.max(1, list.totalPages),
+  }
+}
+
+/** The contacts still waiting for a first answer, as the sidebar's badge shows them. */
+export async function countNewContacts(ctx: PanelContext): Promise<number> {
+  const result = await ctx.payload.count({
+    collection: 'contacts',
+    overrideAccess: false,
+    user: callerOf(ctx),
+    where: { status: { equals: 'new' } },
+  })
+  return result.totalDocs
+}

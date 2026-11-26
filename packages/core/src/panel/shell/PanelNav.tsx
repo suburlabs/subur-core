@@ -2,9 +2,10 @@ import type { ServerProps } from 'payload'
 import { siteConfig } from 'subur-site-config'
 
 import { stringsFor } from '../i18n/strings.js'
+import { countNewContacts } from '../data/contacts.js'
 import { panelOptionsOf } from '../options.js'
 import { resolveSections } from '../sections.js'
-import { panelRoleOf } from '../views/context.js'
+import { panelRoleOf, panelUserOf } from '../views/context.js'
 import { NavDrawer } from './NavDrawer.js'
 import { Sidebar } from './Sidebar.js'
 import { ThemeToggle } from './ThemeToggle.js'
@@ -23,8 +24,7 @@ export async function PanelNav({ i18n, payload, user }: ServerProps) {
   const { demo, suburMark } = panelOptionsOf(payload.config)
   const subscription = await payload.findGlobal({ depth: 0, slug: 'subscription' })
   const moduleIds = (subscription.modules ?? []).filter((id): id is string => typeof id === 'string')
-  // The contacts agenda (task 7) fills this in.
-  const newContacts = 0
+  const newContacts = await countNewContacts({ now: new Date(), payload, user: panelUserOf(user) })
   const adminRoute = payload.config.routes.admin
   const logoutHref = `${adminRoute === '/' ? '' : adminRoute}${payload.config.admin.routes.logout}`
 
