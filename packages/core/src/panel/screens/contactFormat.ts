@@ -1,0 +1,65 @@
+import { PANEL_TIMEZONE } from '../data/today.js'
+import type { ContactChannel, ContactRow, ContactsTab, ContactStatus } from '../data/types.js'
+import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
+
+/** How the screens write a contact's channel, dates and waiting time, in the panel's time zone. */
+export type ContactFormat = {
+  channel: (channel: ContactChannel) => string
+  date: (iso: string) => string
+  dateTime: (iso: string) => string
+  /** «Waiting for 3 days» while open; «Closed on 18 Nov» once won or lost. */
+  waiting: (row: ContactRow) => string
+}
+
+const CHANNEL_KEYS: Record<ContactChannel, PanelKey> = {
+  email: 'contactChannelEmail',
+  form: 'contactChannelForm',
+  other: 'contactChannelOther',
+  phone: 'contactChannelPhone',
+  whatsapp: 'contactChannelWhatsapp',
+}
+
+const CLOSED: readonly ContactStatus[] = ['won', 'lost']
+
+/** «3 days»: the largest whole unit, in minutes, hours or days. */
+function waitedFor(locale: PanelLocale, from: string, now: string): string {
+  const minutes = Math.max(1, Math.floor((Date.parse(now) - Date.parse(from)) / 60_000))
+  const [value, unit]: [number, 'day' | 'hour' | 'minute'] =
+    minutes < 60 ? [minutes, 'minute'] : minutes < 24 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / (24 * 60)), 'day']
+  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
+}
+
+/** `now` is the request's time (ISO), so relative times come out the same on the server and in the browser. */
+export function contactFormatOf(locale: PanelLocale, now: string, strings: PanelStrings): ContactFormat {
+  const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: PANEL_TIMEZONE })
+  const dateTime = new Intl.DateTimeFormat(locale, { day: 'numeric', hour: '2-digit', minute: '2-digit', month: 'short', timeZone: PANEL_TIMEZONE })
+  return {
+    channel: (channel) => strings[CHANNEL_KEYS[channel]],
+    date: (iso) => date.format(new Date(iso)),
+    dateTime: (iso) => dateTime.format(new Date(iso)),
+    waiting: (row) =>
+      CLOSED.includes(row.status)
+        ? fill(strings.contactClosedOn, { date: date.format(new Date(row.waitingSince)) })
+        : fill(strings.contactWaiting, { time: waitedFor(locale, row.waitingSince, now) }),
+  }
+}
+
+export type AgendaState = { id: number | null; page: number; query: string; tab: ContactsTab }
+
+/** The agenda's address: `?tab=todo&q=…&page=2&id=12`, leaving out what is at its default. */
+export function agendaHref(pathname: string, state: AgendaState): string {
+  const params = new URLSearchParams({ tab: state.tab })
+  if (state.query !== '') params.set('q', state.query)
+  if (state.page > 1) params.set('page', String(state.page))
+  if (state.id !== null) params.set('id', String(state.id))
+  return `${pathname}?${params.toString()}`
+}
+
+/** The agenda tab a contact of this status is listed under. */
+export const TAB_OF_STATUS: Record<ContactStatus, Exclude<ContactsTab, 'all'>> = {
+  contacted: 'active',
+  lost: 'closed',
+  new: 'todo',
+  quoted: 'active',
+  won: 'closed',
+}

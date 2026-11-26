@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildSuburConfig, seoGenerators } from '../../src/config/index.js'
 import { pageHref } from '../../src/i18n/paths.js'
+import { panelOptionsOf } from '../../src/panel/options.js'
 import { getServerSideURL } from '../../src/utilities/getURL.js'
 import { siteConfig } from '../fixtures/app/src/site/site.config.js'
 
@@ -36,7 +37,8 @@ describe('buildSuburConfig (graf de configuració, spec §3.2.1)', () => {
     const config = await buildSuburConfig(siteConfig, { baseDir })
     expect(config.admin.components?.graphics).toEqual({ Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark: true } } })
     expect(config.admin.components?.Nav).toBe('@suburlabs/core/admin#PanelNav')
-    expect(JSON.stringify(config.admin.components?.beforeDashboard)).toContain('@suburlabs/core/admin#BeforeDashboard')
+    expect(config.admin.components?.views?.dashboard?.Component).toBe('@suburlabs/core/admin#HomeView')
+    expect(config.admin.components?.beforeDashboard).toBeUndefined()
     expect(config.admin.importMap.importMapFile).toBe(path.resolve(baseDir, 'app/(subur)/admin/importMap.js'))
   })
   it('cap camí de component amb l\'àlies @/ (revisió PR-A): els RowLabel de capçalera i peu surten del paquet', async () => {
@@ -49,18 +51,11 @@ describe('buildSuburConfig (graf de configuració, spec §3.2.1)', () => {
     const config = await buildSuburConfig(siteConfig, { baseDir, panel: { suburMark: false } })
     expect(config.admin.components?.graphics?.Logo).toEqual({ path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark: false } })
   })
-  it('correu de suport: hola@subur.dev per defecte, configurable', async () => {
+  it('correu de suport: hola@subur.dev per defecte, configurable (el panell el llegeix de custom.subur)', async () => {
     const def = await buildSuburConfig(siteConfig, { baseDir })
     const own = await buildSuburConfig(siteConfig, { baseDir, support: { email: 'ajuda@demo.example' } })
-    expect(JSON.stringify(def.admin.components?.beforeDashboard)).toContain('hola@subur.dev')
-    expect(JSON.stringify(own.admin.components?.beforeDashboard)).toContain('ajuda@demo.example')
-  })
-  it('el missatge d\'idioma no inclòs del panell porta el correu de suport de l\'argument, no un de fix', async () => {
-    const def = await buildSuburConfig(siteConfig, { baseDir })
-    const own = await buildSuburConfig(siteConfig, { baseDir, support: { email: 'ajuda@demo.example' } })
-    const inactive = (config: typeof def) => (['ca', 'en', 'es'] as const).map((code) => (config.i18n.translations as Record<string, { subur: { localeInactive: string } }>)[code].subur.localeInactive)
-    for (const text of inactive(def)) expect(text).toMatch(/hola@subur\.dev$/)
-    for (const text of inactive(own)) expect(text).toMatch(/ajuda@demo\.example$/)
+    expect(panelOptionsOf(def).supportEmail).toBe('hola@subur.dev')
+    expect(panelOptionsOf(own).supportEmail).toBe('ajuda@demo.example')
   })
   it('tipus no autogenerats; cookiePrefix i titleSuffix fixos (spec §0.5)', async () => {
     const config = await buildSuburConfig(siteConfig, { baseDir })

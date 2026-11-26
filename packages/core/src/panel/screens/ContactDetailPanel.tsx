@@ -4,7 +4,7 @@ import { ArrowRightIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { type FormEvent, type JSX, useId, useState } from 'react'
 
 import { type ContactActions, PanelActionError } from '../client/actions.js'
-import type { ContactChannel, ContactDetail, ContactStatus, TeamRef } from '../data/types.js'
+import type { ContactDetail, ContactStatus, TeamRef } from '../data/types.js'
 import { fill, type PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import {
@@ -26,14 +26,8 @@ import { Item, ItemContent, ItemDescription, ItemGroup } from '../ui/item.js'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../ui/select.js'
 import { Separator } from '../ui/separator.js'
 import { Textarea } from '../ui/textarea.js'
+import type { ContactFormat } from './contactFormat.js'
 import { StatusControls, StatusPill } from './StatusPill.js'
-
-/** How the screen words channels and dates: one locale and one time zone for the server and the browser. */
-export type ContactFormat = {
-  channel: (channel: ContactChannel) => string
-  date: (iso: string) => string
-  dateTime: (iso: string) => string
-}
 
 const UNASSIGNED = 'none'
 

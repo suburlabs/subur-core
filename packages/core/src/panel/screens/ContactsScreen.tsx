@@ -5,13 +5,11 @@ import { usePathname, useRouter } from 'next/navigation'
 import { type FormEvent, type JSX, type MouseEvent, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 
 import { type ContactActions, createRestActions, PanelActionError } from '../client/actions.js'
-import { PANEL_TIMEZONE } from '../data/today.js'
-import type { ContactChannel, ContactRow, ContactsData, ContactsTab, ContactStatus } from '../data/types.js'
+import type { ContactRow, ContactsData, ContactsTab, ContactStatus } from '../data/types.js'
 import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import { Badge } from '../ui/badge.js'
 import { Button } from '../ui/button.js'
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card.js'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group.js'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from '../ui/item.js'
@@ -19,7 +17,9 @@ import { Pagination, PaginationContent, PaginationItem, PaginationLink } from '.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs.js'
 import { TooltipProvider } from '../ui/tooltip.js'
 import { cn } from '../../utilities/ui.js'
-import { ContactDetailPanel, type ContactFormat } from './ContactDetailPanel.js'
+import { ContactDetailPanel } from './ContactDetailPanel.js'
+import { agendaHref, type AgendaState, type ContactFormat, contactFormatOf } from './contactFormat.js'
+import { FigureCard } from './FigureCard.js'
 import { NewContactDialog } from './NewContactDialog.js'
 import { StatusControls, StatusPill } from './StatusPill.js'
 
@@ -49,35 +49,6 @@ const FIGURES: readonly { hint: PanelKey; label: PanelKey; tab: Exclude<Contacts
   { hint: 'contactsClosedHint', label: 'contactsTabClosed', tab: 'closed' },
 ]
 
-const CHANNEL_KEYS: Record<ContactChannel, PanelKey> = {
-  email: 'contactChannelEmail',
-  form: 'contactChannelForm',
-  other: 'contactChannelOther',
-  phone: 'contactChannelPhone',
-  whatsapp: 'contactChannelWhatsapp',
-}
-
-const CLOSED: readonly ContactStatus[] = ['won', 'lost']
-
-type UrlState = { id: number | null; page: number; query: string; tab: ContactsTab }
-
-/** The agenda's address: `?tab=todo&q=…&page=2&id=12`, leaving out what is at its default. */
-function hrefOf(pathname: string, state: UrlState): string {
-  const params = new URLSearchParams({ tab: state.tab })
-  if (state.query !== '') params.set('q', state.query)
-  if (state.page > 1) params.set('page', String(state.page))
-  if (state.id !== null) params.set('id', String(state.id))
-  return `${pathname}?${params.toString()}`
-}
-
-/** «Waiting for 3 days»: the largest whole unit, in minutes, hours or days. */
-function waitedFor(locale: PanelLocale, from: string, now: string): string {
-  const minutes = Math.max(1, Math.floor((Date.parse(now) - Date.parse(from)) / 60_000))
-  const [value, unit]: [number, 'day' | 'hour' | 'minute'] =
-    minutes < 60 ? [minutes, 'minute'] : minutes < 24 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / (24 * 60)), 'day']
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
-}
-
 /** The contacts agenda: figures, tabs by state, search, the list and the open contact. Its state lives in the URL. */
 export function ContactsScreen({ actions: given, data, locale, now, onChanged: givenOnChanged, strings }: ContactsScreenProps): JSX.Element {
   const router = useRouter()
@@ -91,28 +62,16 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
   const detailRef = useRef<HTMLDivElement>(null)
   const selectedId = data.selected?.id ?? null
 
-  const format = useMemo<ContactFormat & { waiting: (row: ContactRow) => string }>(() => {
-    const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: PANEL_TIMEZONE })
-    const dateTime = new Intl.DateTimeFormat(locale, { day: 'numeric', hour: '2-digit', minute: '2-digit', month: 'short', timeZone: PANEL_TIMEZONE })
-    return {
-      channel: (channel) => strings[CHANNEL_KEYS[channel]],
-      date: (iso) => date.format(new Date(iso)),
-      dateTime: (iso) => dateTime.format(new Date(iso)),
-      waiting: (row) =>
-        CLOSED.includes(row.status)
-          ? fill(strings.contactClosedOn, { date: date.format(new Date(row.waitingSince)) })
-          : fill(strings.contactWaiting, { time: waitedFor(locale, row.waitingSince, now) }),
-    }
-  }, [locale, now, strings])
+  const format = useMemo(() => contactFormatOf(locale, now, strings), [locale, now, strings])
 
-  const current: UrlState = { id: selectedId, page: data.page, query: data.query, tab: data.tab }
-  const hrefWith = (change: Partial<UrlState>) => hrefOf(pathname, { ...current, ...change })
-  const navigate = (change: Partial<UrlState>) => {
+  const current: AgendaState = { id: selectedId, page: data.page, query: data.query, tab: data.tab }
+  const hrefWith = (change: Partial<AgendaState>) => agendaHref(pathname, { ...current, ...change })
+  const navigate = (change: Partial<AgendaState>) => {
     setListError(null)
     startNavigation(() => router.push(hrefWith(change)))
   }
   /** A real link (it opens in a new tab too); a plain click navigates inside the app. */
-  const follow = (change: Partial<UrlState>) => (event: MouseEvent<HTMLAnchorElement>) => {
+  const follow = (change: Partial<AgendaState>) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
     navigate(change)
@@ -167,13 +126,7 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
 
         <section aria-label={strings.contactsFiguresLabel} className="grid grid-cols-3 gap-2 @min-[560px]:gap-3" role="region">
           {FIGURES.map((figure) => (
-            <Card className="gap-1 py-3 @min-[560px]:gap-2 @min-[560px]:py-4" key={figure.tab}>
-              <CardHeader className="px-3 @min-[560px]:px-4">
-                <CardDescription>{strings[figure.label]}</CardDescription>
-                <CardTitle className="text-2xl font-semibold tabular-nums @min-[560px]:text-3xl">{data.counts[figure.tab]}</CardTitle>
-              </CardHeader>
-              <CardFooter className="px-3 text-xs text-muted-foreground @min-[560px]:px-4 @min-[560px]:text-sm">{strings[figure.hint]}</CardFooter>
-            </Card>
+            <FigureCard key={figure.tab} label={strings[figure.label]} note={strings[figure.hint]} value={data.counts[figure.tab]} />
           ))}
         </section>
 
@@ -326,7 +279,7 @@ function ContactListRow({
 }: {
   busy: boolean
   first: boolean
-  format: ContactFormat & { waiting: (row: ContactRow) => string }
+  format: ContactFormat
   href: string
   onChangeStatus: (status: ContactStatus) => void
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void

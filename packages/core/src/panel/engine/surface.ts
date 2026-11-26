@@ -17,10 +17,11 @@ export const ENGINE_SURFACE: {
     'admin.components.Nav',
     'admin.components.graphics.Icon',
     'admin.components.graphics.Logo',
-    'admin.components.beforeDashboard',
     // The panel's own screens: custom admin views by path.
     'admin.components.views.contacts.Component',
     'admin.components.views.contacts.path',
+    // The panel's home replaces the engine's dashboard view.
+    'admin.components.views.dashboard.Component',
     'custom.subur',
     // The sidebar's sign-out link: the admin route plus the engine's logout route.
     'routes.admin',

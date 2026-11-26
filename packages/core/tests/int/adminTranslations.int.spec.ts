@@ -2,11 +2,8 @@ import { redirectsTranslations } from '@payloadcms/plugin-redirects'
 import config from '../fixtures/app/src/payload.config.js'
 import { describe, expect, it } from 'vitest'
 
-import { adminTranslations as createAdminTranslations } from '../../src/i18n/adminTranslations.js'
+import { adminTranslations } from '../../src/i18n/adminTranslations.js'
 import { locales } from '../../src/i18n/config.js'
-
-// Al paquet, les traduccions del panell porten el correu de suport per argument (Task 8).
-const adminTranslations = createAdminTranslations('hola@subur.dev')
 
 describe('traducciones propias del panel', () => {
   it('todas las claves existen en todos los idiomas del catálogo', () => {

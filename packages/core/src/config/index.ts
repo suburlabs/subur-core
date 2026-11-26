@@ -72,12 +72,15 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
       },
       // Components del panell per especificador del paquet: l'`importMap` del client els importa de `@suburlabs/core/admin`.
       components: {
-        beforeDashboard: [{ path: '@suburlabs/core/admin#BeforeDashboard', serverProps: { supportEmail } }],
         graphics: { Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark } } },
         // The panel's sidebar replaces the engine's navigation on every screen of its default template.
         Nav: '@suburlabs/core/admin#PanelNav',
-        // The panel's own screens, inside the engine's default template (`PanelFrame`).
-        views: { contacts: { Component: '@suburlabs/core/admin#ContactsView', path: '/contacts' } },
+        // The panel's own screens, inside the engine's default template (`PanelFrame`). The home replaces the engine's
+        // dashboard, which the engine already frames with that template.
+        views: {
+          contacts: { Component: '@suburlabs/core/admin#ContactsView', path: '/contacts' },
+          dashboard: { Component: '@suburlabs/core/admin#HomeView' },
+        },
       },
       importMap: { baseDir, importMapFile: path.resolve(baseDir, 'app/(subur)/admin/importMap.js') },
       livePreview: {
@@ -112,7 +115,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
     email: emailAdapter(),
     endpoints: [healthEndpoint],
     globals: [SiteSettings, Header, Footer, createSubscription(siteConfig)],
-    i18n: { fallbackLanguage: defaultLocale, supportedLanguages: { ca, en, es }, translations: adminTranslations(supportEmail) },
+    i18n: { fallbackLanguage: defaultLocale, supportedLanguages: { ca, en, es }, translations: adminTranslations },
     jobs: {
       access: {
         run: ({ req }: { req: PayloadRequest }): boolean => {

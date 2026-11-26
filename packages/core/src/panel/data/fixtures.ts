@@ -103,6 +103,9 @@ export const fullHome: HomeData = {
   userName: 'Ada Prova',
 }
 
+/** The same home as a member sees it: no service block. */
+export const memberHome: HomeData = { ...fullHome, service: null, userName: 'Berta Exemple' }
+
 export const serviceFixture: ServiceData = {
   activeLocales: ['ca', 'es'],
   maxLanguages: 3,

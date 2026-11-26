@@ -1,83 +1,16 @@
-import { panelStrings } from '../panel/i18n/strings.js'
+import { type PanelKey, panelStrings } from '../panel/i18n/strings.js'
 import type { SupportedLocale } from './catalog.js'
 
 /**
  * Traduccions pròpies del panell, connectades a `i18n.translations`
- * (`buildSuburConfig`, amb el correu de suport). Dos espais de noms conviuen aquí: `subur` és
- * nostre (el tauler d’inici) i `general` sobreescriu una clau del motor,
+ * (`buildSuburConfig`). Dos espais de noms conviuen aquí: `subur` és
+ * nostre (les cadenes del panell) i `general` sobreescriu una clau del motor,
  * `general:payloadSettings`, la capçalera de `/admin/account` que anomena
  * el motor pel seu nom en comptes de «Subur». El motor fa un `deepMerge`
  * de les traduccions pròpies sobre les seves
  * (`node_modules/@payloadcms/translations/dist/utilities/init.js`), així que
  * sobreescriure una clau de `general` no esborra la resta de l’espai.
  */
-
-const es = {
-  editPagesBody:
-    'entre en Páginas, abra una página y modifique sus bloques. Pulse «Publicar» para que los cambios aparezcan en la web.',
-  editPagesLinkLabel: 'Ir a Páginas',
-  editPagesTitle: 'Editar páginas:',
-  formMessagesBody: 'están en Envíos de formularios.',
-  formMessagesLinkLabel: 'Ir a Envíos de formularios',
-  formMessagesTitle: 'Ver mensajes del formulario:',
-  helpBody: 'Escriba a',
-  helpTitle: '¿Necesita ayuda?',
-  localeActive: 'Activo',
-  localesManage: 'Gestionar la suscripción',
-  localesTitle: 'Idiomas',
-  switchLocaleBody:
-    'use el selector de idioma de la parte superior del documento. Si un texto no está traducido, la web muestra el del idioma principal.',
-  switchLocaleTitle: 'Cambiar de idioma:',
-  welcome: 'Bienvenido al panel de su web',
-}
-
-/** El missatge d'idioma no inclòs porta el correu de suport de `buildSuburConfig` (`support.email`). */
-const localeInactive = (email: string): Record<SupportedLocale, string> => ({
-  ca: `No inclòs al seu pla. Escrigui a ${email}`,
-  en: `Not included in your plan. Write to ${email}`,
-  es: `No incluido en su plan. Escriba a ${email}`,
-})
-
-type DashboardKey = keyof typeof es | 'localeInactive'
-type PanelKey = keyof typeof panelStrings.ca
-
-const ca: Record<Exclude<DashboardKey, 'localeInactive'>, string> = {
-  editPagesBody:
-    'entri a Pàgines, obri una pàgina i modifiqui’n els blocs. Premi «Publicar» perquè els canvis apareguin al web.',
-  editPagesLinkLabel: 'Anar a Pàgines',
-  editPagesTitle: 'Editar pàgines:',
-  formMessagesBody: 'són a Enviaments de formulari.',
-  formMessagesLinkLabel: 'Anar a Enviaments de formulari',
-  formMessagesTitle: 'Veure els missatges del formulari:',
-  helpBody: 'Escrigui a',
-  helpTitle: 'Necessita ajuda?',
-  localeActive: 'Actiu',
-  localesManage: 'Gestionar la subscripció',
-  localesTitle: 'Idiomes',
-  switchLocaleBody:
-    'faci servir el selector d’idioma de la part superior del document. Si un text no està traduït, el web mostra el de l’idioma principal.',
-  switchLocaleTitle: 'Canviar d’idioma:',
-  welcome: 'Benvingut al panell del seu web',
-}
-
-const en: Record<Exclude<DashboardKey, 'localeInactive'>, string> = {
-  editPagesBody:
-    'go to Pages, open a page and edit its blocks. Press “Publish” for the changes to appear on the site.',
-  editPagesLinkLabel: 'Go to Pages',
-  editPagesTitle: 'Edit pages:',
-  formMessagesBody: 'they are in Form submissions.',
-  formMessagesLinkLabel: 'Go to Form submissions',
-  formMessagesTitle: 'See form messages:',
-  helpBody: 'Write to',
-  helpTitle: 'Need help?',
-  localeActive: 'Active',
-  localesManage: 'Manage the subscription',
-  localesTitle: 'Languages',
-  switchLocaleBody:
-    'use the language selector at the top of the document. If a text is not translated, the site shows the main language.',
-  switchLocaleTitle: 'Switch language:',
-  welcome: 'Welcome to your site’s panel',
-}
 
 /**
  * Sobreescriptura de `general:payloadSettings` (capçalera de `/admin/account`).
@@ -118,14 +51,11 @@ const redirectsCa: Record<RedirectsKey, string> = {
 type PanelTranslations = {
   general: Record<GeneralKey, string>
   'plugin-redirects'?: Record<RedirectsKey, string>
-  subur: Record<DashboardKey | PanelKey, string>
+  subur: Record<PanelKey, string>
 }
 
-export const adminTranslations = (supportEmail: string): Record<SupportedLocale, PanelTranslations> => {
-  const inactive = localeInactive(supportEmail)
-  return {
-    ca: { general: generalCa, 'plugin-redirects': redirectsCa, subur: { ...ca, ...panelStrings.ca, localeInactive: inactive.ca } },
-    en: { general: generalEn, subur: { ...en, ...panelStrings.en, localeInactive: inactive.en } },
-    es: { general: generalEs, subur: { ...es, ...panelStrings.es, localeInactive: inactive.es } },
-  }
+export const adminTranslations: Record<SupportedLocale, PanelTranslations> = {
+  ca: { general: generalCa, 'plugin-redirects': redirectsCa, subur: panelStrings.ca },
+  en: { general: generalEn, subur: panelStrings.en },
+  es: { general: generalEs, subur: panelStrings.es },
 }
