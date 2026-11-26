@@ -72,32 +72,34 @@
   --text-4xl: 36px;
 }
 
-/* The part of Tailwind's reset (preflight) that the panel's shadcn components rely on, scoped to the elements marked
-   `data-panel`: the engine's own screens never receive it. Zero specificity (`:where`), so any utility wins. */
+/* The part of Tailwind's reset (preflight) that the panel's shadcn components rely on. Its scope: elements marked
+   `data-panel` (the sidebar, our screens) and every shadcn node (`data-slot`), which also covers the content Radix portals
+   onto <body> (dialogs, sheets, menus, tooltips). The engine's own UI uses neither attribute (a test checks its shipped
+   files), so its screens never receive it. Zero specificity (`:where`): any utility wins. This layer also wins over the
+   engine's layer, so inside the scope the engine's own components would lose their styles: never embed them there. */
 @layer base {
-  :where([data-panel], [data-panel] *, [data-panel] ::before, [data-panel] ::after) {
+  :where([data-panel], [data-panel] *, [data-slot], [data-slot] *),
+  :where([data-panel], [data-panel] *, [data-slot], [data-slot] *)::before,
+  :where([data-panel], [data-panel] *, [data-slot], [data-slot] *)::after {
     margin: 0;
     padding: 0;
     border: 0 solid;
   }
-  :where([data-panel] ul, [data-panel] ol) {
+  :where(ul, ol):where([data-panel], [data-panel] *, [data-slot], [data-slot] *) {
     list-style: none;
   }
-  :where([data-panel] a) {
+  :where(a):where([data-panel], [data-panel] *, [data-slot], [data-slot] *) {
     color: inherit;
     text-decoration: inherit;
   }
-  :where([data-panel] button, [data-panel] input, [data-panel] select, [data-panel] textarea) {
+  :where(button, input, select, textarea):where([data-panel], [data-panel] *, [data-slot], [data-slot] *) {
     font: inherit;
     letter-spacing: inherit;
     color: inherit;
     background-color: transparent;
     border-radius: 0;
   }
-  :where([data-panel] button) {
-    cursor: pointer;
-  }
-  :where([data-panel] img, [data-panel] svg) {
+  :where(img, svg):where([data-panel], [data-panel] *, [data-slot], [data-slot] *) {
     display: block;
     vertical-align: middle;
   }

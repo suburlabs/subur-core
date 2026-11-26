@@ -19,6 +19,9 @@ export const ENGINE_SURFACE: {
     'admin.components.graphics.Logo',
     'admin.components.beforeDashboard',
     'custom.subur',
+    // The sidebar's sign-out link: the admin route plus the engine's logout route.
+    'routes.admin',
+    'admin.routes.logout',
   ],
   cssSelectors: [
     // panel-engine.css: the enabled primary button takes the brand colours; the disabled one keeps the engine's rule.

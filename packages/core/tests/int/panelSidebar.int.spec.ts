@@ -12,6 +12,7 @@ const LOCKED: PanelSection = { group: 'service', href: '/admin/y', icon: 'layers
 
 const props = (over: Partial<SidebarProps> = {}): SidebarProps => ({
   demo: false,
+  logoutHref: '/panel/sign-out',
   newContacts: 3,
   sections: resolveSections({ moduleIds: [], role: 'admin' }),
   site: { logoMark: '/site/logo-mark.svg', name: 'Reformes Exemple' },
@@ -47,6 +48,12 @@ describe('panel sidebar', () => {
     expect(html).toContain(strings.groupClients)
     expect(html).toContain('Marta Ribas')
     expect(html).toContain('href="/admin/account"')
+  })
+
+  it('offers sign-out at the href it is given', () => {
+    const html = render()
+    expect(html).toContain('href="/panel/sign-out"')
+    expect(html).toContain(strings.navLogout)
   })
 
   it('carries the Subur mark and the client panel label by default', () => {

@@ -12,6 +12,7 @@ import {
   LayersIcon,
   LifeBuoyIcon,
   LockIcon,
+  LogOutIcon,
   type LucideIcon,
   UserCogIcon,
   UserIcon,
@@ -46,6 +47,8 @@ import { ActiveLink } from './ActiveLink.js'
  *  through the same engine template, on ours. */
 export type SidebarProps = {
   demo: boolean
+  /** The engine's sign-out route; the sidebar replaces the engine's navigation, which held the only sign-out button. */
+  logoutHref: string
   newContacts: number
   sections: ResolvedSection[]
   site: { logoMark: string; name: string }
@@ -134,7 +137,7 @@ function Menu({ items, newContacts, strings }: { items: ResolvedSection[]; newCo
   )
 }
 
-export function Sidebar({ demo, newContacts, sections, site, strings, suburMark, themeToggle, user }: SidebarProps): JSX.Element {
+export function Sidebar({ demo, logoutHref, newContacts, sections, site, strings, suburMark, themeToggle, user }: SidebarProps): JSX.Element {
   const account = sections.filter((section) => section.group === 'account')
   const accountLink = account.find((section) => section.id === 'account')
   const accountItems = account.filter((section) => section !== accountLink)
@@ -199,6 +202,17 @@ export function Sidebar({ demo, newContacts, sections, site, strings, suburMark,
               </SidebarMenuItem>
             </SidebarMenu>
           )}
+          <SidebarMenu>
+            <SidebarMenuItem>
+              {/* A full navigation: the engine's sign-out screen signs out on mount, so it is never prefetched. */}
+              <SidebarMenuButton asChild>
+                <a data-testid="panel-logout" href={logoutHref}>
+                  <LogOutIcon />
+                  <span>{strings.navLogout}</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
           {themeToggle}
           {suburMark && (
             <p className="flex items-baseline gap-2 px-2 pb-1">

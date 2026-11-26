@@ -1,17 +1,26 @@
 // core/packages/core/tests/int/panelCss.int.spec.ts — the admin panel theme: tokens, stylesheet entry, fonts and the generated panel.css
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+
 import { createSuburAssetsRoute } from '../../src/app/assets.js'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../src/panel/ui/sheet.js'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../src/panel/ui/tooltip.js'
 import { GENERATED_FILES } from '../../src/templates/files.js'
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...parts: string[]) => readFileSync(path.join(PKG, ...parts), 'utf8')
-const pkg = JSON.parse(read('package.json')) as { exports: Record<string, unknown> }
+const pkg = JSON.parse(read('package.json')) as { dependencies?: Record<string, string>; exports: Record<string, unknown> }
+/** The reset's scope, as `panel.css` writes it in every rule of its base layer. */
+const RESET_SCOPE = ':where([data-panel], [data-panel] *, [data-slot], [data-slot] *)'
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((entry) => (statSync(path.join(dir, entry)).isDirectory() ? walk(path.join(dir, entry)) : [path.join(dir, entry)]))
 const DARK = "[data-theme='dark']"
 /** The light theme is everything before the dark selector; the dark theme, everything after it. */
 const split = (css: string) => [css.slice(0, css.indexOf(DARK)), css.slice(css.indexOf(DARK))] as const
@@ -61,10 +70,58 @@ describe('admin panel theme', () => {
     expect(dark).toContain('--destructive: oklch(0.704 0.191 22.216)')
   })
 
-  it('scopes the reset the shadcn components need to the panel\'s own elements', () => {
+  it('scopes the reset the shadcn components need to the panel\'s own elements and shadcn nodes', () => {
     const base = /@layer base \{([\s\S]*?)\n\}/.exec(entry)
     expect(base).not.toBeNull()
-    for (const rule of base![1].matchAll(/^\s*([^{}\n]+)\{/gm)) expect(rule[1], rule[1]).toMatch(/^:where\(\[data-panel\]/)
+    const selectors = [...base![1].matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1].split(/,\s*\n/)).map((s) => s.trim())
+    expect(selectors.length).toBeGreaterThan(3)
+    // Each selector is the scope itself, one of its pseudo-elements, or a list of tags restricted to it.
+    for (const selector of selectors) expect(selector).toMatch(new RegExp(`^(?::where\\([a-z, ]+\\))?${escape(RESET_SCOPE)}(?:::before|::after)?$`))
+  })
+
+  it('the reset\'s anchors never appear in the engine\'s shipped code or styles', () => {
+    const anchors = [...RESET_SCOPE.matchAll(/\[([\w-]+)\]/g)].map((m) => m[1])
+    expect(new Set(anchors)).toEqual(new Set(['data-panel', 'data-slot']))
+    const roots = ['payload', ...Object.keys(pkg.dependencies ?? {}).filter((name) => name.startsWith('@payloadcms/'))].map((name) =>
+      path.join(realpathSync(path.join(PKG, 'node_modules', name)), 'dist'),
+    )
+    const offenders = roots.flatMap((root) =>
+      walk(root).filter((file) => /\.(js|css|scss)$/.test(file) && anchors.some((anchor) => readFileSync(file, 'utf8').includes(anchor))),
+    )
+    expect(roots.length).toBeGreaterThan(5)
+    expect(offenders).toEqual([])
+  })
+
+  it('portalled shadcn content (outside every data-panel) is inside the reset scope', async () => {
+    // Radix measures poppers with ResizeObserver, which jsdom lacks.
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} }
+    const container = document.createElement('div')
+    container.setAttribute('data-panel', '')
+    document.body.append(container)
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(
+        createElement(TooltipProvider, null,
+          createElement(Tooltip, { open: true }, createElement(TooltipTrigger, null, 'trigger'), createElement(TooltipContent, null, 'tip')),
+          createElement(Sheet, { open: true }, createElement(SheetContent, null, createElement(SheetTitle, null, 'title'), createElement(SheetDescription, null, 'text'))),
+        ),
+      )
+    })
+    const scope = RESET_SCOPE.slice(':where('.length, -1)
+    for (const slot of ['tooltip-content', 'sheet-overlay', 'sheet-content']) {
+      const node = document.body.querySelector(`[data-slot="${slot}"]`)
+      expect(node, slot).not.toBeNull()
+      expect(node!.closest('[data-panel]'), `${slot} is portalled`).toBeNull()
+      expect(node!.matches(scope), slot).toBe(true)
+    }
+    // The sheet's close button: a plain <button> inside portalled content, which needs the reset.
+    const close = document.body.querySelector('[data-slot="sheet-content"] button')
+    expect(close!.matches(`:is(button):is(${scope})`)).toBe(true)
+    // The engine's markup is untouched: an element outside both anchors is not in the scope.
+    const engine = document.createElement('button')
+    document.body.append(engine)
+    expect(engine.matches(scope)).toBe(false)
+    await act(async () => root.unmount())
   })
 
   it('panel.css is a generated file', () => {

@@ -13,6 +13,9 @@ import { ThemeToggle } from './ThemeToggle.js'
  * The engine's `admin.components.Nav` (`'@suburlabs/core/admin#PanelNav'`): the panel's sidebar on every screen of the
  * engine's default template, ours included. Server component: reads the user, the contracted modules (`subscription`,
  * local API) and the panel options, and renders `Sidebar` inside the engine's navigation column.
+ *
+ * Replacing the engine's navigation also drops its slots (`beforeNavLinks`, `afterNavLinks`, `settingsMenu`,
+ * `logout.Button`): the panel does not render them, and this project configures none. Sign-out is the sidebar's own item.
  */
 export async function PanelNav({ i18n, payload, user }: ServerProps) {
   if (!user) return null
@@ -22,11 +25,14 @@ export async function PanelNav({ i18n, payload, user }: ServerProps) {
   const moduleIds = (subscription.modules ?? []).filter((id): id is string => typeof id === 'string')
   // The contacts agenda (task 7) fills this in.
   const newContacts = 0
+  const adminRoute = payload.config.routes.admin
+  const logoutHref = `${adminRoute === '/' ? '' : adminRoute}${payload.config.admin.routes.logout}`
 
   return (
     <NavDrawer closeLabel={strings.closeMenu}>
       <Sidebar
         demo={demo}
+        logoutHref={logoutHref}
         newContacts={newContacts}
         sections={resolveSections({ moduleIds, role: panelRoleOf(user) })}
         site={{ logoMark: siteConfig.assets.logoMark, name: siteConfig.name }}

@@ -53,6 +53,16 @@ test.describe('panel shell', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   })
 
+  test('signs out from the sidebar', async ({ page }) => {
+    await login({ page, user: testClientUser })
+    await sidebar(page).getByTestId('panel-logout').click()
+    await page.waitForURL(/\/admin\/login/)
+    await expect(page.locator('#field-email')).toBeVisible()
+    // Signed out for real: the panel sends back to the sign-in page.
+    await page.goto('/admin')
+    await expect(page).toHaveURL(/\/admin\/login/)
+  })
+
   test('at 390px the sidebar folds away and opens and closes from the header', async ({ page }) => {
     await page.setViewportSize({ height: 844, width: 390 })
     await login({ page, user: testClientUser })
