@@ -93,9 +93,22 @@ describe('home screen', () => {
     expect(hrefs(service)).toEqual(['/admin/service', 'mailto:suport@prova.example'])
   })
 
+  it('lists the active languages, each named in its own language, in the order given', () => {
+    show()
+    const languages = within(screen.getByTestId('home-service')).getByTestId('home-languages')
+    expect(languages.textContent).toContain(ca.homeServiceLanguages)
+    expect(languages.textContent).toContain('Català, Español, English')
+    expect([...languages.querySelectorAll('[lang]')].map((el) => el.getAttribute('lang'))).toEqual(['ca', 'es', 'en'])
+    cleanup()
+    show({ ...fullHome, service: { ...fullHome.service!, activeLocales: ['en', 'xx'] } })
+    expect(screen.getByTestId('home-languages').textContent).toContain('English, XX')
+  })
+
   it('hides the service block from a member', () => {
     show(memberHome)
     expect(screen.queryByTestId('home-service')).toBeNull()
+    expect(screen.queryByTestId('home-languages')).toBeNull()
+    expect(screen.queryByText(ca.homeServiceLanguages)).toBeNull()
   })
 
   it('keeps the heading order: one h1, then a h2 per block', () => {

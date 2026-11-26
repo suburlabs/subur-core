@@ -1,4 +1,4 @@
-import { ArrowRightIcon, CalendarCheckIcon, FileTextIcon, InboxIcon, LifeBuoyIcon, type LucideIcon } from 'lucide-react'
+import { ArrowRightIcon, CalendarCheckIcon, FileTextIcon, InboxIcon, LanguagesIcon, LifeBuoyIcon, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { Fragment, type JSX, type ReactNode } from 'react'
 
@@ -9,6 +9,7 @@ import { Button } from '../ui/button.js'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card.js'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '../ui/item.js'
+import { supportedLocales } from '../../i18n/catalog.js'
 import { agendaHref, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
 import { FigureCard } from './FigureCard.js'
 import { StatusPill } from './StatusPill.js'
@@ -26,6 +27,10 @@ const AGENDA = '/admin/contacts'
 const SERVICE = '/admin/service'
 
 const PLAN_NAMES: Record<NonNullable<HomeData['service']>['plan'], string> = { business: 'Business', starter: 'Starter' }
+
+/** A language as its own speakers write it (the core's catalog, which imports nothing); an unknown code shows itself. */
+const languageName = (code: string): string =>
+  Object.hasOwn(supportedLocales, code) ? supportedLocales[code as keyof typeof supportedLocales].name : code.toUpperCase()
 
 /** The address of one contact in the agenda: opened under the tab that lists it. */
 const contactHref = (row: ContactRow) => agendaHref(AGENDA, { id: row.id, page: 1, query: '', tab: TAB_OF_STATUS[row.status] })
@@ -143,7 +148,23 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
               </Button>
             </CardAction>
           </CardHeader>
-          <CardContent className="px-2">
+          <CardContent className="flex flex-col px-2">
+            <Item data-testid="home-languages" size="sm">
+              <ItemMedia variant="icon">
+                <LanguagesIcon />
+              </ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle>{strings.homeServiceLanguages}</ItemTitle>
+                <ItemDescription>
+                  {data.service.activeLocales.map((code, index) => (
+                    <Fragment key={code}>
+                      {index > 0 && ', '}
+                      <span lang={code}>{languageName(code)}</span>
+                    </Fragment>
+                  ))}
+                </ItemDescription>
+              </ItemContent>
+            </Item>
             <Item asChild size="sm">
               <a href={`mailto:${data.service.supportEmail}`}>
                 <ItemMedia variant="icon">
