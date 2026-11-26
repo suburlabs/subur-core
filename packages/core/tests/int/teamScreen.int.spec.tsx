@@ -183,6 +183,82 @@ describe('team screen', () => {
     expect(within(dialog).queryByText(ca.inviteSent)).toBeNull()
   })
 
+  describe('a request still pending when its dialog closes', () => {
+    /** A promise the test settles by hand. */
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      let reject!: (reason: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, reject, resolve }
+    }
+    const closeDialog = async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: ca.contactCancel }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
+    const openResend = async () => {
+      fireEvent.click(within(row(2)).getByRole('button', { name: "Torna a enviar l'enllaç a Berta Exemple" }))
+      return screen.findByRole('dialog')
+    }
+
+    it('an invitation that answers late shows no link on the next open, and the team still reloads once', async () => {
+      const late = deferred<Awaited<ReturnType<TeamActions['invite']>>>()
+      mock.invite.mockReturnValue(late.promise)
+      show()
+      await invite()
+      await closeDialog()
+      await act(async () => late.resolve({ link: LINK, sent: false }))
+      // The person exists now: the list reloads so they appear, and «resend» gives a fresh link.
+      expect(onChanged).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByRole('button', { name: ca.teamInvite }))
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByLabelText(ca.contactName)).toBeTruthy()
+      expect(document.body.textContent).not.toContain(LINK)
+      expect(within(dialog).queryByText(ca.inviteCopyLink)).toBeNull()
+      expect((within(dialog).getByRole('button', { name: ca.teamInviteSend }) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('an invitation that fails late leaves no error on the next open', async () => {
+      const late = deferred<Awaited<ReturnType<TeamActions['invite']>>>()
+      mock.invite.mockReturnValue(late.promise)
+      show()
+      await invite()
+      await closeDialog()
+      await act(async () => late.reject(new PanelActionError(ca.inviteEmailTaken, 409)))
+      expect(onChanged).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: ca.teamInvite }))
+      await screen.findByRole('dialog')
+      expect(screen.queryByText(ca.inviteEmailTaken)).toBeNull()
+    })
+
+    it('a new link that answers late shows no link on the next open, only the confirmation', async () => {
+      const late = deferred<Awaited<ReturnType<TeamActions['resend']>>>()
+      mock.resend.mockReturnValue(late.promise)
+      show()
+      fireEvent.click(within(await openResend()).getByRole('button', { name: ca.teamResendSend }))
+      await closeDialog()
+      await act(async () => late.resolve({ link: LINK, sent: false }))
+      const dialog = await openResend()
+      expect(within(dialog).getByText(ca.teamResendDescription)).toBeTruthy()
+      expect((within(dialog).getByRole('button', { name: ca.teamResendSend }) as HTMLButtonElement).disabled).toBe(false)
+      expect(document.body.textContent).not.toContain(LINK)
+      expect(onChanged).not.toHaveBeenCalled()
+    })
+
+    it('a new link that fails late leaves no error on the next open', async () => {
+      const late = deferred<Awaited<ReturnType<TeamActions['resend']>>>()
+      mock.resend.mockReturnValue(late.promise)
+      show()
+      fireEvent.click(within(await openResend()).getByRole('button', { name: ca.teamResendSend }))
+      await closeDialog()
+      await act(async () => late.reject(new TypeError('Failed to fetch')))
+      await openResend()
+      expect(screen.queryByText(ca.teamActionFailed)).toBeNull()
+    })
+  })
+
   it('removes someone after confirming in the page, and reloads once', async () => {
     show()
     fireEvent.click(within(row(2)).getByRole('button', { name: "Treu Berta Exemple de l'equip" }))

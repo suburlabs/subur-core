@@ -1,7 +1,7 @@
 'use client'
 
 import { SendIcon, UserPlusIcon } from 'lucide-react'
-import { type FormEvent, type JSX, useId, useState } from 'react'
+import { type FormEvent, type JSX, useId, useRef, useState } from 'react'
 
 import { messageOf, type TeamActions } from '../client/actions.js'
 import type { InviteResult } from '../data/types.js'
@@ -63,8 +63,12 @@ export function InviteDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<InviteResult | null>(null)
+  /** The request whose answer the dialog still wants: closing moves it on, so a late answer is dropped, link included. */
+  const current = useRef(0)
 
   const reset = () => {
+    current.current += 1
+    setBusy(false)
     setName('')
     setEmail('')
     setRole('member')
@@ -83,13 +87,16 @@ export function InviteDialog({
     setIncomplete(false)
     setError(null)
     setBusy(true)
+    const request = ++current.current
     try {
-      setResult(await invite(input))
+      const answer = await invite(input)
+      // The person exists even if the dialog was closed meanwhile: the team reloads so they appear («resend» gives a link).
       onInvited()
+      if (request === current.current) setResult(answer)
     } catch (failure) {
-      setError(messageOf(failure, strings.teamActionFailed))
+      if (request === current.current) setError(messageOf(failure, strings.teamActionFailed))
     } finally {
-      setBusy(false)
+      if (request === current.current) setBusy(false)
     }
   }
 
@@ -209,16 +216,20 @@ export function ResendDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<InviteResult | null>(null)
+  /** As in the invitation: closing drops whatever answer is still on its way. */
+  const current = useRef(0)
 
   async function resend() {
     setError(null)
     setBusy(true)
+    const request = ++current.current
     try {
-      setResult(await onResend())
+      const answer = await onResend()
+      if (request === current.current) setResult(answer)
     } catch (failure) {
-      setError(messageOf(failure, strings.teamActionFailed))
+      if (request === current.current) setError(messageOf(failure, strings.teamActionFailed))
     } finally {
-      setBusy(false)
+      if (request === current.current) setBusy(false)
     }
   }
 
@@ -227,6 +238,8 @@ export function ResendDialog({
       onOpenChange={(next) => {
         setOpen(next)
         if (!next) {
+          current.current += 1
+          setBusy(false)
           setError(null)
           setResult(null)
         }
