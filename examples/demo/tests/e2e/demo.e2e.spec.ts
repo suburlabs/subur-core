@@ -20,9 +20,12 @@ const SCREENS = ['/admin', '/admin/contacts', '/admin/collections/pages', '/admi
 
 const sidebar = (page: Page) => page.getByTestId('panel-sidebar')
 
+/** The notice sits above every screen, outside the sidebar, and only once. */
 const expectNotice = async (page: Page, where: string): Promise<void> => {
-  const notice = sidebar(page).getByRole('note')
+  const notice = page.getByTestId('demo-notice')
+  await expect(notice, where).toHaveCount(1)
   await expect(notice, where).toBeVisible()
+  await expect(notice, where).toHaveAttribute('role', 'note')
   expect(NOTICES, where).toContain((await notice.textContent())?.trim())
 }
 
@@ -53,6 +56,18 @@ test.describe('the public demo', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await sidebar(page).getByTestId('theme-light').click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  })
+
+  test('on a phone the notice shows without opening the navigation, on the home and on the pages list', async ({ page }) => {
+    await page.setViewportSize({ height: 844, width: 390 })
+    await login({ page, user: owner })
+    for (const screen of ['/admin', '/admin/collections/pages']) {
+      await page.goto(screen)
+      // The navigation stays closed: transparent and inert (it does not leave the viewport).
+      await expect(page.locator('aside.nav'), screen).toHaveAttribute('inert')
+      await expectNotice(page, `${screen} at 390px`)
+      await expect(page.getByTestId('demo-notice'), screen).toBeInViewport()
+    }
   })
 
   test('moving a contact on is saved; a note is refused with the demo message and nothing is saved', async ({ page }) => {

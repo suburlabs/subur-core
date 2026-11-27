@@ -8,7 +8,6 @@ import {
   HouseIcon,
   ImageIcon,
   InboxIcon,
-  InfoIcon,
   LayersIcon,
   LifeBuoyIcon,
   LockIcon,
@@ -24,7 +23,6 @@ import type { CSSProperties, JSX, ReactNode } from 'react'
 
 import type { PanelKey, PanelStrings } from '../i18n/strings.js'
 import type { PanelGroup, ResolvedSection } from '../sections.js'
-import { Alert, AlertTitle } from '../ui/alert.js'
 import { Avatar, AvatarFallback } from '../ui/avatar.js'
 import {
   Sidebar as SidebarRoot,
@@ -46,7 +44,6 @@ import { ActiveLink } from './ActiveLink.js'
 /** No engine imports, so the tests render it with `renderToStaticMarkup`. `PanelNav` feeds it on the engine's screens and,
  *  through the same engine template, on ours. */
 export type SidebarProps = {
-  demo: boolean
   /** The engine's sign-out route; the sidebar replaces the engine's navigation, which held the only sign-out button. */
   logoutHref: string
   newContacts: number
@@ -137,7 +134,7 @@ function Menu({ items, newContacts, strings }: { items: ResolvedSection[]; newCo
   )
 }
 
-export function Sidebar({ demo, logoutHref, newContacts, sections, site, strings, suburMark, themeToggle, user }: SidebarProps): JSX.Element {
+export function Sidebar({ logoutHref, newContacts, sections, site, strings, suburMark, themeToggle, user }: SidebarProps): JSX.Element {
   const account = sections.filter((section) => section.group === 'account')
   const accountLink = account.find((section) => section.id === 'account')
   const accountItems = account.filter((section) => section !== accountLink)
@@ -162,14 +159,6 @@ export function Sidebar({ demo, logoutHref, newContacts, sections, site, strings
 
         <nav aria-label={strings.navLabel} className="flex min-h-0 flex-1 flex-col">
           <SidebarContent>
-            {demo && (
-              <SidebarGroup>
-                <Alert role="note">
-                  <InfoIcon />
-                  <AlertTitle>{strings.demoNotice}</AlertTitle>
-                </Alert>
-              </SidebarGroup>
-            )}
             {groupsOf(sections.filter((section) => section.group !== 'account')).map(([group, items]) => {
               const labelKey = GROUP_LABELS[group]
               return (

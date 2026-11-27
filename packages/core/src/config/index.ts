@@ -75,6 +75,8 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
       // Components del panell per especificador del paquet: l'`importMap` del client els importa de `@suburlabs/core/admin`.
       components: {
         graphics: { Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark } } },
+        // Above every screen of the engine's default template: the demo notice, which renders nothing outside demo mode.
+        header: ['@suburlabs/core/admin#DemoNotice'],
         // The panel's sidebar replaces the engine's navigation on every screen of its default template.
         Nav: '@suburlabs/core/admin#PanelNav',
         // The panel's own screens, inside the engine's default template (`PanelFrame`). The home replaces the engine's

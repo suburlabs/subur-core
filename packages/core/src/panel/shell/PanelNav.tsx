@@ -21,7 +21,7 @@ import { ThemeToggle } from './ThemeToggle.js'
 export async function PanelNav({ i18n, payload, user }: ServerProps) {
   if (!user) return null
   const strings = stringsFor(i18n.language)
-  const { demo, suburMark } = panelOptionsOf(payload.config)
+  const { suburMark } = panelOptionsOf(payload.config)
   const subscription = await payload.findGlobal({ depth: 0, slug: 'subscription' })
   const moduleIds = (subscription.modules ?? []).filter((id): id is string => typeof id === 'string')
   const newContacts = await countNewContacts({ now: new Date(), payload, user: panelUserOf(user) })
@@ -31,7 +31,6 @@ export async function PanelNav({ i18n, payload, user }: ServerProps) {
   return (
     <NavDrawer closeLabel={strings.closeMenu}>
       <Sidebar
-        demo={demo}
         logoutHref={logoutHref}
         newContacts={newContacts}
         sections={resolveSections({ moduleIds, role: panelRoleOf(user) })}

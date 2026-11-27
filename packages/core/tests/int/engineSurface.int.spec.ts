@@ -42,6 +42,11 @@ describe('engine contact surface', () => {
     for (const key of ENGINE_SURFACE.configKeys) expect(at(config, key), key).toBeDefined()
   })
 
+  it('the demo notice is above every screen of the default template, demo mode or not (it renders nothing outside it)', async () => {
+    const config = await buildSuburConfig(siteConfig, { baseDir })
+    expect(config.admin.components.header).toEqual(['@suburlabs/core/admin#DemoNotice'])
+  })
+
   it('every engine import we use still exists', async () => {
     for (const { from, name } of ENGINE_SURFACE.imports) expect(await import(from), `${from}#${name}`).toHaveProperty(name)
   })

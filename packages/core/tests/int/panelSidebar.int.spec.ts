@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { AdminLogo } from '../../src/components/brand/AdminLogo.js'
 import { stringsFor } from '../../src/panel/i18n/strings.js'
 import { type PanelSection, resolveSections } from '../../src/panel/sections.js'
+import { DemoNotice } from '../../src/panel/shell/DemoNotice.js'
 import { Sidebar, type SidebarProps } from '../../src/panel/shell/Sidebar.js'
 
 const strings = stringsFor('ca')
 const LOCKED: PanelSection = { group: 'service', href: '/admin/y', icon: 'layers', id: 'y', labelKey: 'navService', module: 'y', roles: ['admin'], whenMissing: 'locked' }
 
 const props = (over: Partial<SidebarProps> = {}): SidebarProps => ({
-  demo: false,
   logoutHref: '/panel/sign-out',
   newContacts: 3,
   sections: resolveSections({ moduleIds: [], role: 'admin' }),
@@ -69,9 +69,8 @@ describe('panel sidebar', () => {
     expect(html).not.toContain(strings.clientPanel)
   })
 
-  it('shows the demo notice only in demo mode', () => {
-    expect(render({ demo: true })).toContain(strings.demoNotice)
-    expect(render({ demo: false })).not.toContain(strings.demoNotice)
+  it('never carries the demo notice: it sits above every screen instead, so it shows only once', () => {
+    expect(render()).not.toContain(strings.demoNotice)
   })
 
   it('has a test id for the end-to-end checks and renders the theme control it is given', () => {
@@ -84,5 +83,24 @@ describe('panel sidebar', () => {
     expect(renderToStaticMarkup(AdminLogo({}))).toContain('Subur')
     expect(renderToStaticMarkup(AdminLogo({ suburMark: false }))).not.toContain('Subur')
     expect(renderToStaticMarkup(AdminLogo({ suburMark: false }))).toContain('Web de Prova')
+  })
+})
+
+describe('demo notice', () => {
+  const notice = (demo: boolean | undefined, language = 'ca') =>
+    renderToStaticMarkup(DemoNotice({ i18n: { language }, payload: { config: { custom: { subur: demo === undefined ? {} : { demo } } } } } as never) ?? '')
+
+  it('shows the notice in demo mode, in the panel language, as a note inside the panel scope', () => {
+    const html = notice(true)
+    expect(html).toContain(strings.demoNotice)
+    expect(html).toContain('role="note"')
+    expect(html).toContain('data-testid="demo-notice"')
+    expect(html).toContain('data-panel=""')
+    expect(notice(true, 'es')).toContain(stringsFor('es').demoNotice)
+  })
+
+  it('renders nothing outside demo mode', () => {
+    expect(notice(false)).toBe('')
+    expect(notice(undefined)).toBe('')
   })
 })

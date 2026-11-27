@@ -91,6 +91,8 @@ export const ENGINE_SURFACE: {
     },
   ],
   configKeys: [
+    // The demo notice, above every screen of the default template.
+    'admin.components.header',
     'admin.components.Nav',
     'admin.components.graphics.Icon',
     'admin.components.graphics.Logo',
