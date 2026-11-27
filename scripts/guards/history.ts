@@ -13,6 +13,34 @@ const HEX32 = /\b[0-9a-f]{32}\b/
 const TRAILER = /^Co-Authored-By: .* <noreply@anthropic\.com>$/gim
 const GIT = ['-c', 'color.ui=never', '--no-pager']
 const git = (dir: string, args: string[]) => execFileSync('git', [...GIT, ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 30 })
+/** A path as git writes it in a patch header: C-quoted when it has a tab, a quote or a control character (octal bytes). */
+function unquote(raw: string): string {
+  if (!raw.startsWith('"')) return raw
+  const escapes: Record<string, number> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 }
+  const bytes: number[] = []
+  for (let i = 1; i < raw.length - 1; i++) {
+    if (raw[i] !== '\\') { bytes.push(...Buffer.from(raw[i])); continue }
+    const octal = /^[0-7]{3}/.exec(raw.slice(i + 1))
+    if (octal) { bytes.push(parseInt(octal[0], 8)); i += 3 } else { i++; bytes.push(escapes[raw[i]] ?? raw.charCodeAt(i)) }
+  }
+  return Buffer.from(bytes).toString('utf8')
+}
+/**
+ * The patch of a commit split per file, each piece (header and hunks, every line as before) under the file's real path, so
+ * that the path-anchored exceptions of `scanForClientData` decide as in the tree. The path is the new one (`+++ b/…`, or
+ * `rename to`/`copy to` without hunks), the old one for a deleted file; a piece with neither (binary, mode only) keeps its
+ * header line. Content lines always start with ` `, `+`, `-` or `\`, so a line starting with `diff --` is a header.
+ */
+export function splitPatch(patch: string, fallback: string): Array<{ path: string; text: string }> {
+  return patch.split(/^(?=diff --(?:git|cc|combined) )/m).map((text) => {
+    const header = text.split('\n@@')[0].split('\n')
+    const field = (prefix: string) => header.find((l) => l.startsWith(prefix))?.slice(prefix.length)
+    // git ends the name with a tab when it has a space (for `patch`)
+    const strip = (p: string | undefined) => (p === undefined || p === '/dev/null' ? undefined : unquote(p.replace(/\t$/, '')).replace(/^[ab]\//, ''))
+    const renamed = field('rename to ') ?? field('copy to ')
+    return { path: strip(field('+++ ')) ?? strip(field('--- ')) ?? (renamed === undefined ? fallback : unquote(renamed)), text }
+  })
+}
 /** Una troballa per commit i regla: mai la línia (podria ser un token). Un clon superficial és una troballa: amb `--all` només veuria un commit. */
 export function scanHistory(dir: string): Finding[] {
   const findings: Finding[] = []
@@ -29,9 +57,13 @@ export function scanHistory(dir: string): Finding[] {
     // El diff sencer del commit en una sola crida, sense el lock (correus de tercers als `deprecated:`): un recorregut per fitxer amb
     // `--name-only` deixa sense escanejar els noms que git cita (no ASCII, cometes, tabuladors) (ronda 2, M9/T13). Els binaris no
     // aporten text al diff.
-    // Sense --literal-pathspecs: faria literal el ':(exclude,glob)' i el lock (correus de tercers als deprecated:) s'escanejaria
-    const patch = git(dir, ['-c', 'core.quotePath=false', 'show', '--format=', '-p', hash, '--', '.', ':(exclude,glob)**/pnpm-lock.yaml'])
-    for (const rule of new Set(scanForClientData([{ path: `${hash} (diff)`, text: patch }]).map((f) => f.rule))) add(hash, `diff:${rule}`)
+    // Sense --literal-pathspecs: faria literal el ':(exclude,glob)' i el lock (correus de tercers als deprecated:) s'escanejaria.
+    // Fixed prefixes: splitPatch reads the paths from `--- a/…` and `+++ b/…` whatever `diff.noprefix` says.
+    const patch = git(dir, ['-c', 'core.quotePath=false', 'show', '--format=', '-p', '--src-prefix=a/', '--dst-prefix=b/', hash, '--', '.', ':(exclude,glob)**/pnpm-lock.yaml'])
+    // Scanned per file under its real path, so the rules' path-anchored exceptions apply as in the tree. The `locale` rule
+    // (packages/core/src/ only) judges the current code, not what the history may contain, and never ran here: it stays out.
+    const diffRules = scanForClientData(splitPatch(patch, `${hash} (diff)`)).map((f) => f.rule).filter((rule) => rule !== 'locale')
+    for (const rule of new Set(diffRules)) add(hash, `diff:${rule}`)
   }
   return findings
 }
