@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowRightIcon, Trash2Icon, XIcon } from 'lucide-react'
-import { type FormEvent, type JSX, useId, useState } from 'react'
+import { type FormEvent, type JSX, useId, useRef, useState } from 'react'
 
 import { type ContactActions, messageOf } from '../client/actions.js'
 import type { ContactDetail, ContactStatus, TeamRef } from '../data/types.js'
@@ -28,10 +28,11 @@ import { Separator } from '../ui/separator.js'
 import { Textarea } from '../ui/textarea.js'
 import type { ContactFormat } from './contactFormat.js'
 import { StatusControls, StatusPill } from './StatusPill.js'
+import { useKeepFocus } from './useKeepFocus.js'
 
 const UNASSIGNED = 'none'
 
-const linkClass = 'text-panel-link underline-offset-4 hover:underline'
+const linkClass = 'rounded-sm text-panel-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 /** The open contact: what they wrote, who handles it, the follow-up, the notes, the history and, for owners, deleting it. */
 export function ContactDetailPanel({
@@ -61,9 +62,14 @@ export function ContactDetailPanel({
   const [assignee, setAssignee] = useState(contact.assignee ? String(contact.assignee.id) : UNASSIGNED)
   const [note, setNote] = useState('')
   const [noteEmpty, setNoteEmpty] = useState(false)
+  const keepFocus = useKeepFocus(busy)
+  const deleteRef = useRef<HTMLButtonElement>(null)
+  /** While a confirmed delete runs, the dialog does not hand the focus back to the delete button: the screen moves it. */
+  const deleting = useRef(false)
 
   /** Runs one write; on success the screen reloads its data, on failure the message stays here. */
   async function run(write: () => Promise<void>, after?: () => void): Promise<boolean> {
+    keepFocus()
     setBusy(true)
     setError(null)
     try {
@@ -100,7 +106,14 @@ export function ContactDetailPanel({
     if (body !== '') void run(() => actions.addNote(contact.id, body), () => setNote(''))
   }
   const changeStatus = (status: ContactStatus) => void run(() => actions.setStatus(contact.id, status))
-  const remove = () => void run(() => actions.remove(contact.id), onDeleted)
+  const remove = async () => {
+    deleting.current = true
+    const done = run(() => actions.remove(contact.id), onDeleted)
+    // If the delete fails, the focus comes back to the delete button, enabled again.
+    keepFocus(deleteRef.current)
+    // Done, the panel goes away; failed, the dialog has long closed.
+    if (!(await done)) deleting.current = false
+  }
 
   const authorOf = (author: string | null) => (author === null ? strings.contactNoteAuthorless : author || strings.contactNoName)
 
@@ -124,7 +137,7 @@ export function ContactDetailPanel({
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={contact.status} strings={strings} />
           <div className="ml-auto flex items-center gap-2">
-            <StatusControls busy={busy} onChange={changeStatus} status={contact.status} strings={strings} />
+            <StatusControls busy={busy} name={contact.name || strings.contactNoName} onChange={changeStatus} status={contact.status} strings={strings} />
           </div>
         </div>
 
@@ -308,19 +321,19 @@ export function ContactDetailPanel({
         <CardFooter className="border-t">
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button disabled={busy} size="sm" variant="outline">
+              <Button disabled={busy} ref={deleteRef} size="sm" variant="outline">
                 <Trash2Icon data-icon="inline-start" />
                 {strings.contactDelete}
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
+            <AlertDialogContent onCloseAutoFocus={(event) => deleting.current && event.preventDefault()}>
               <AlertDialogHeader>
                 <AlertDialogTitle>{strings.contactDeleteTitle}</AlertDialogTitle>
                 <AlertDialogDescription>{strings.contactDeleteBody}</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>{strings.contactCancel}</AlertDialogCancel>
-                <AlertDialogAction onClick={remove} variant="destructive">
+                <AlertDialogAction onClick={() => void remove()} variant="destructive">
                   {strings.contactDelete}
                 </AlertDialogAction>
               </AlertDialogFooter>

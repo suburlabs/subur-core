@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowRightIcon, EllipsisIcon } from 'lucide-react'
-import type { JSX } from 'react'
+import { type JSX, useEffect, useRef } from 'react'
 
 import type { ContactStatus } from '../data/types.js'
 import { fill, type PanelKey, type PanelStrings } from '../i18n/strings.js'
@@ -51,25 +51,50 @@ export function StatusPill({ status, strings }: { status: ContactStatus; strings
   )
 }
 
-/** The advance button (when the status has a next step) and the menu that sets any status. */
+/**
+ * The advance button (when the status has a next step) and the menu that sets any status. Both name the contact they act
+ * on, so a list of rows does not read as a column of identical «next step» buttons.
+ */
 export function StatusControls({
   busy,
+  name,
   onChange,
   status,
   strings,
 }: {
   busy: boolean
+  /** The contact's name as the screen shows it. */
+  name: string
   onChange: (status: ContactStatus) => void
   status: ContactStatus
   strings: PanelStrings
 }): JSX.Element {
   const next = NEXT[status]
+  const menuRef = useRef<HTMLButtonElement>(null)
+  /** Set by the advance button: when the new status has no next step, the button goes away and the focus moves to the menu. */
+  const advanced = useRef(false)
+  useEffect(() => {
+    const fromAdvance = advanced.current
+    advanced.current = false
+    const active = document.activeElement
+    if (!next && fromAdvance && (active === null || active === document.body)) menuRef.current?.focus()
+  }, [next])
   return (
     <>
       {next && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button data-testid="contact-advance" disabled={busy} onClick={() => onChange(next)} size="sm" variant="outline">
+            <Button
+              aria-label={fill(strings.contactAdvanceFor, { name })}
+              data-testid="contact-advance"
+              disabled={busy}
+              onClick={() => {
+                advanced.current = true
+                onChange(next)
+              }}
+              size="sm"
+              variant="outline"
+            >
               {strings.contactAdvance}
               <ArrowRightIcon data-icon="inline-end" />
             </Button>
@@ -79,7 +104,13 @@ export function StatusControls({
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={strings.contactChangeStatus} disabled={busy} size="icon-sm" variant="ghost">
+          <Button
+            aria-label={fill(strings.contactChangeStatusOf, { name })}
+            disabled={busy}
+            ref={menuRef}
+            size="icon-sm"
+            variant="ghost"
+          >
             <EllipsisIcon />
           </Button>
         </DropdownMenuTrigger>

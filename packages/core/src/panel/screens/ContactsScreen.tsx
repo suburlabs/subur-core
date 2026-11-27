@@ -18,10 +18,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs.js'
 import { TooltipProvider } from '../ui/tooltip.js'
 import { cn } from '../../utilities/ui.js'
 import { ContactDetailPanel } from './ContactDetailPanel.js'
-import { agendaHref, type AgendaState, type ContactFormat, contactFormatOf } from './contactFormat.js'
+import { agendaHref, type AgendaState, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
 import { FigureCard } from './FigureCard.js'
 import { NewContactDialog } from './NewContactDialog.js'
 import { StatusControls, StatusPill } from './StatusPill.js'
+import { useKeepFocus } from './useKeepFocus.js'
 
 export type ContactsScreenProps = {
   /** The writes; the browser's REST client by default. */
@@ -60,6 +61,9 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
   const actions = useMemo(() => given ?? createRestActions().contacts, [given])
   const onChanged = givenOnChanged ?? (() => router.refresh())
   const detailRef = useRef<HTMLDivElement>(null)
+  /** Where the focus goes when what had it goes away: a row moved out of the tab, the deleted contact. */
+  const listRef = useRef<HTMLElement>(null)
+  const keepFocus = useKeepFocus(busyId !== null)
   const selectedId = data.selected?.id ?? null
 
   const format = useMemo(() => contactFormatOf(locale, now, strings), [locale, now, strings])
@@ -84,10 +88,13 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
   }, [selectedId])
 
   async function changeStatus(id: number, status: ContactStatus) {
+    keepFocus()
     setBusyId(id)
     setListError(null)
     try {
       await actions.setStatus(id, status)
+      // A row that leaves the open tab takes its buttons with it: the focus moves to the list instead of being lost.
+      if (data.tab !== 'all' && TAB_OF_STATUS[status] !== data.tab) listRef.current?.focus()
       onChanged()
     } catch (failure) {
       setListError(messageOf(failure, strings.contactActionFailed))
@@ -136,12 +143,20 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
             data.selected && '@min-[880px]:grid-cols-[minmax(0,1fr)_380px] @min-[1100px]:grid-cols-[minmax(0,1fr)_440px]',
           )}
         >
-          <section aria-label={strings.contactsListLabel} className="flex min-w-0 flex-col gap-4">
+          <section
+            aria-label={strings.contactsListLabel}
+            className="flex min-w-0 flex-col gap-4 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            ref={listRef}
+            tabIndex={-1}
+          >
             <Tabs activationMode="manual" onValueChange={(tab) => navigate({ id: null, page: 1, tab: tab as ContactsTab })} value={data.tab}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <TabsList aria-label={strings.contactsTabsLabel} className="max-w-full" variant="line">
                   {TABS.map((t) => (
-                    <TabsTrigger data-testid={`contacts-tab-${t.tab}`} key={t.tab} value={t.tab}>
+                    // A deliberate colour override on a stock component, for WCAG AA: the stock trigger dims inactive tabs to
+                    // 60% of the text colour, 3.53:1 on the panel's light background; the muted text token (5.9:1) is what
+                    // the stock trigger already uses in the dark theme.
+                    <TabsTrigger className="text-muted-foreground" data-testid={`contacts-tab-${t.tab}`} key={t.tab} value={t.tab}>
                       {strings[t.label]}
                       <Badge className="hidden @min-[480px]:inline-flex" variant="secondary">
                         {data.counts[t.tab]}
@@ -165,7 +180,8 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
                 </form>
               </div>
 
-              <TabsContent aria-busy={navigating} className={cn('flex flex-col gap-4', navigating && 'opacity-60')} value={data.tab}>
+              {/* The stock panel is a tab stop with no visible focus; what it holds (the rows) takes the focus itself. */}
+              <TabsContent aria-busy={navigating} className={cn('flex flex-col gap-4', navigating && 'opacity-60')} tabIndex={-1} value={data.tab}>
                 {listError && (
                   <Alert data-testid="contacts-list-error" variant="destructive">
                     <AlertDescription>{listError}</AlertDescription>
@@ -253,7 +269,10 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
                 key={data.selected.id}
                 onChanged={onChanged}
                 onClose={() => navigate({ id: null })}
-                onDeleted={() => navigate({ id: null })}
+                onDeleted={() => {
+                  listRef.current?.focus()
+                  navigate({ id: null })
+                }}
                 strings={strings}
                 team={data.team}
               />
@@ -288,8 +307,10 @@ function ContactListRow({
   strings: PanelStrings
 }): JSX.Element {
   const assignee = row.assignee ? row.assignee.name || strings.contactNoName : strings.contactUnassigned
+  const name = row.name || strings.contactNoName
   return (
-    <>
+    // The separator sits inside the list item: a list holds list items only.
+    <div role="listitem">
       {!first && <ItemSeparator />}
       <Item
         className={cn(
@@ -297,7 +318,6 @@ function ContactListRow({
           selected && 'bg-accent',
         )}
         data-testid={`contact-row-${row.id}`}
-        role="listitem"
         size="sm"
       >
         <ItemContent className="min-w-0 flex-[1_1_240px] gap-1.5">
@@ -308,7 +328,7 @@ function ContactListRow({
               href={href}
               onClick={onOpen}
             >
-              {row.name || strings.contactNoName}
+              {name}
             </a>
             <StatusPill status={row.status} strings={strings} />
           </ItemTitle>
@@ -322,9 +342,9 @@ function ContactListRow({
           </ItemDescription>
         </ItemContent>
         <ItemActions className="relative">
-          <StatusControls busy={busy} onChange={onChangeStatus} status={row.status} strings={strings} />
+          <StatusControls busy={busy} name={name} onChange={onChangeStatus} status={row.status} strings={strings} />
         </ItemActions>
       </Item>
-    </>
+    </div>
   )
 }

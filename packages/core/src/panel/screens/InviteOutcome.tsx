@@ -60,8 +60,8 @@ function InviteLink({ link, strings }: { link: string; strings: PanelStrings }):
           </Button>
         </ItemActions>
       </Item>
-      {/* Present from the start, so a screen reader announces the message when it appears. */}
-      <p aria-live="polite" className="text-sm text-muted-foreground">
+      {/* Present from the start, so a screen reader announces the message when it appears; while empty it takes no room. */}
+      <p aria-live="polite" className="text-sm text-muted-foreground empty:sr-only">
         {copy === 'failed' ? strings.teamCopyFailed : ''}
       </p>
     </div>

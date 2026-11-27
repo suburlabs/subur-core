@@ -125,9 +125,9 @@ export function TeamScreen({ actions: given, data, onChanged: givenOnChanged, st
           />
         ))}
         {data.hasMaintenanceAccess && (
-          <>
+          <div role="listitem">
             {data.members.length > 0 && <ItemSeparator />}
-            <Item data-testid="team-maintenance" role="listitem" size="sm">
+            <Item data-testid="team-maintenance" size="sm">
               <ItemMedia variant="icon">
                 <WrenchIcon />
               </ItemMedia>
@@ -136,7 +136,7 @@ export function TeamScreen({ actions: given, data, onChanged: givenOnChanged, st
                 <ItemDescription>{strings.teamMaintenanceHint}</ItemDescription>
               </ItemContent>
             </Item>
-          </>
+          </div>
         )}
       </ItemGroup>
     </div>
@@ -166,9 +166,10 @@ function MemberRow({
   const emailId = useId()
   const name = member.name || strings.contactNoName
   return (
-    <>
+    // The separator sits inside the list item: a list holds list items only.
+    <div role="listitem">
       {!first && <ItemSeparator />}
-      <Item data-testid={`team-member-${member.id}`} role="listitem" size="sm">
+      <Item data-testid={`team-member-${member.id}`} size="sm">
         <ItemContent className="min-w-0 flex-[1_1_240px]">
           <ItemTitle className="w-full min-w-0 flex-wrap">
             <span className={member.name ? 'wrap-anywhere' : 'text-muted-foreground'}>{name}</span>
@@ -218,6 +219,6 @@ function MemberRow({
           )}
         </ItemActions>
       </Item>
-    </>
+    </div>
   )
 }

@@ -11,9 +11,20 @@ const ca = panelStrings.ca
 
 afterEach(cleanup)
 
+/** The direct children of every list that are not list items: a list holds list items only (a separator included). */
+const notListItems = (root: ParentNode) =>
+  [...root.querySelectorAll('[role="list"]')].flatMap((list) =>
+    [...list.children].filter((child) => child.getAttribute('role') !== 'listitem').map((child) => child.outerHTML.slice(0, 80)),
+  )
+
 const show = (data: ServiceData = serviceFixture) => render(<ServiceScreen data={data} strings={ca} />)
 
 describe('service screen', () => {
+  it('the list holds list items only, the separator inside one', () => {
+    const { container } = show()
+    expect(notListItems(container)).toEqual([])
+  })
+
   it('service shows plan and languages and never a module id', () => {
     const { container } = show()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(ca.navService)

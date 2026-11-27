@@ -64,7 +64,7 @@ export function HelpScreen({
         <ScreenHeader lead={strings.helpLead} title={strings.navHelp} />
       )}
 
-      <div className="grid items-start gap-6 @min-[880px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 @min-[880px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {current ? (
           <Card data-testid="help-guide">
             <CardContent>

@@ -1,6 +1,6 @@
 import { ArrowRightIcon, CalendarCheckIcon, FileTextIcon, InboxIcon, LanguagesIcon, LifeBuoyIcon, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
-import { Fragment, type JSX, type ReactNode } from 'react'
+import type { JSX, ReactNode } from 'react'
 
 import { PANEL_TIMEZONE } from '../data/today.js'
 import type { ContactRow, HomeData } from '../data/types.js'
@@ -78,7 +78,8 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
         <FigureCard label={strings.homeFigureVisits} note={strings.sourceNotConnected} testId="figure-visits" value={null} />
       </section>
 
-      <div className="grid items-start gap-6 @min-[880px]:grid-cols-2">
+      {/* One shrinkable column on a phone: an auto column grows to a long contact name and the page scrolls sideways. */}
+      <div className="grid grid-cols-1 items-start gap-6 @min-[880px]:grid-cols-2">
         <Card data-testid="home-latest">
           <CardHeader>
             <BlockTitle>{strings.homeLatestTitle}</BlockTitle>
@@ -192,14 +193,13 @@ function LinkList({ items }: { items: { content: ReactNode; href: string; key: n
   return (
     <ItemGroup>
       {items.map((item, index) => (
-        <Fragment key={item.key}>
+        // The separator sits inside the list item: a list holds list items only.
+        <div key={item.key} role="listitem">
           {index > 0 && <ItemSeparator />}
-          <div role="listitem">
-            <Item asChild size="sm">
-              <Link href={item.href}>{item.content}</Link>
-            </Item>
-          </div>
-        </Fragment>
+          <Item asChild size="sm">
+            <Link href={item.href}>{item.content}</Link>
+          </Item>
+        </div>
       ))}
     </ItemGroup>
   )

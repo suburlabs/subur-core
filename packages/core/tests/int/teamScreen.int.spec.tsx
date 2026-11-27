@@ -43,6 +43,12 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+/** The direct children of every list that are not list items: a list holds list items only (a separator included). */
+const notListItems = (root: ParentNode) =>
+  [...root.querySelectorAll('[role="list"]')].flatMap((list) =>
+    [...list.children].filter((child) => child.getAttribute('role') !== 'listitem').map((child) => child.outerHTML.slice(0, 80)),
+  )
+
 const show = (data: TeamData = teamFixture) => render(<TeamScreen actions={mock} data={data} onChanged={onChanged} strings={ca} />)
 const row = (id: number) => screen.getByTestId(`team-member-${id}`)
 
@@ -71,6 +77,11 @@ describe('team screen', () => {
     expect(within(row(2)).getByRole('combobox').textContent).toContain(ca.teamRoleMember)
     expect(within(row(3)).getByText(ca.contactNoName)).toBeTruthy()
     expect(within(row(3)).getAllByText('cesc@prova.example')).toHaveLength(1)
+  })
+
+  it('the list holds list items only, the separators inside them', () => {
+    const { container } = show()
+    expect(notListItems(container)).toEqual([])
   })
 
   it('lists Subur as maintenance access without actions', () => {

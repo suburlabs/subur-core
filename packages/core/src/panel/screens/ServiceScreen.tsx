@@ -21,7 +21,7 @@ export function ServiceScreen({ data, strings }: { data: ServiceData; strings: P
     <div className="@container flex flex-col gap-6 px-(--gutter-h) pt-2 pb-12 text-base text-foreground" data-testid="service-screen">
       <ScreenHeader lead={strings.serviceLead} title={strings.navService} />
 
-      <div className="grid items-start gap-6 @min-[880px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 @min-[880px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
           <CardHeader>
             <BlockTitle>{strings.serviceContractTitle}</BlockTitle>
@@ -37,23 +37,26 @@ export function ServiceScreen({ data, strings }: { data: ServiceData; strings: P
                   <ItemDescription>{PLAN_NAMES[data.plan]}</ItemDescription>
                 </ItemContent>
               </Item>
-              <ItemSeparator />
-              <Item data-testid="service-languages" role="listitem" size="sm">
-                <ItemMedia variant="icon">
-                  <LanguagesIcon />
-                </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <ItemTitle>{strings.homeServiceLanguages}</ItemTitle>
-                  <ItemDescription>
-                    <LanguageNames codes={data.activeLocales} />
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Badge className="tabular-nums" variant="secondary">
-                    {fill(strings.serviceLanguagesCount, { count: data.activeLocales.length, max: data.maxLanguages })}
-                  </Badge>
-                </ItemActions>
-              </Item>
+              {/* The separator sits inside the list item: a list holds list items only. */}
+              <div role="listitem">
+                <ItemSeparator />
+                <Item data-testid="service-languages" size="sm">
+                  <ItemMedia variant="icon">
+                    <LanguagesIcon />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>{strings.homeServiceLanguages}</ItemTitle>
+                    <ItemDescription>
+                      <LanguageNames codes={data.activeLocales} />
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Badge className="tabular-nums" variant="secondary">
+                      {fill(strings.serviceLanguagesCount, { count: data.activeLocales.length, max: data.maxLanguages })}
+                    </Badge>
+                  </ItemActions>
+                </Item>
+              </div>
             </ItemGroup>
           </CardContent>
           {moreLanguages && <CardFooter className="text-sm text-muted-foreground">{strings.serviceMoreLanguages}</CardFooter>}

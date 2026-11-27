@@ -43,6 +43,13 @@ const selected = fullContacts.selected as ContactDetail
 const withSelected = (rest: Partial<ContactDetail>): ContactsData => ({ ...fullContacts, selected: { ...selected, ...rest } })
 const withMessage = (message: string) => withSelected({ message })
 const row = (id: number) => screen.getByTestId(`contact-row-${id}`)
+const advanceName = new RegExp(`^${ca.contactAdvance}`)
+
+/** The direct children of every list that are not list items: a list holds list items only (a separator included). */
+const notListItems = (root: ParentNode) =>
+  [...root.querySelectorAll('[role="list"]')].flatMap((list) =>
+    [...list.children].filter((child) => child.getAttribute('role') !== 'listitem').map((child) => child.outerHTML.slice(0, 80)),
+  )
 
 describe('contacts screen', () => {
   it('renders rows with name, status pill and waiting time', () => {
@@ -82,15 +89,44 @@ describe('contacts screen', () => {
 
   it('the advance button moves new to contacted and then refreshes', async () => {
     show()
-    fireEvent.click(screen.getAllByRole('button', { name: ca.contactAdvance })[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: advanceName })[0] as HTMLElement)
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(mock.setStatus).toHaveBeenCalledWith(1, 'contacted')
   })
 
   it('a quoted, won or lost contact has no advance button in its row', () => {
     show()
-    for (const id of [4, 5, 6]) expect(within(row(id)).queryByRole('button', { name: ca.contactAdvance })).toBeNull()
-    expect(within(row(3)).getByRole('button', { name: ca.contactAdvance })).toBeTruthy()
+    for (const id of [4, 5, 6]) expect(within(row(id)).queryByRole('button', { name: advanceName })).toBeNull()
+    expect(within(row(3)).getByRole('button', { name: advanceName })).toBeTruthy()
+  })
+
+  it('the list holds list items only, the separators inside them', () => {
+    const { container } = show()
+    expect(notListItems(container)).toEqual([])
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(fullContacts.rows.length)
+  })
+
+  it('the tab panel is no tab stop of its own: the keyboard goes from the tabs to the rows', () => {
+    show()
+    expect(screen.getByRole('tabpanel').getAttribute('tabindex')).toBe('-1')
+  })
+
+  it("each row's status buttons name the contact they act on", () => {
+    show()
+    const first = within(row(1))
+    expect(first.getByTestId('contact-advance').getAttribute('aria-label')).toBe('Següent pas per a Carla Mostra')
+    expect(first.getByRole('button', { name: "Canvia l'estat de Carla Mostra" })).toBeTruthy()
+    // A contact without a name is named as the row shows it.
+    expect(within(row(2)).getByRole('button', { name: `Canvia l'estat de ${ca.contactNoName}` })).toBeTruthy()
+  })
+
+  it('a row moved out of the open tab leaves the focus on the list, not on the page', async () => {
+    show({ ...fullContacts, tab: 'todo' })
+    const advance = within(row(1)).getByTestId('contact-advance')
+    advance.focus()
+    fireEvent.click(advance)
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: ca.contactsListLabel }))
   })
 
   it('a member sees no delete button', () => {
@@ -108,12 +144,26 @@ describe('contacts screen', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(mock.remove).toHaveBeenCalledWith(3)
     expect(router.push).toHaveBeenCalledWith('/admin/contacts?tab=all')
+    // The open contact goes away with its delete button: the focus lands on the list.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: ca.contactsListLabel }))
+  })
+
+  it('a delete that fails keeps the contact open and brings the focus back to the delete button', async () => {
+    mock.remove.mockRejectedValue(new PanelActionError('No es pot esborrar', 403))
+    show()
+    const trigger = screen.getByRole('button', { name: ca.contactDelete })
+    fireEvent.click(trigger)
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.contactDelete }))
+    expect(await screen.findByText('No es pot esborrar')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('a failing action shows the server message and does not refresh', async () => {
     mock.setStatus.mockRejectedValue(new PanelActionError('A la demo no es desa', 403))
     show()
-    fireEvent.click(screen.getAllByRole('button', { name: ca.contactAdvance })[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: advanceName })[0] as HTMLElement)
     expect(await screen.findByText('A la demo no es desa')).toBeTruthy()
     expect(onChanged).not.toHaveBeenCalled()
   })
@@ -204,8 +254,15 @@ describe('contacts screen', () => {
     fireEvent.click(screen.getByRole('button', { name: ca.contactNew }))
     const dialog = await screen.findByRole('dialog', { name: ca.contactNew })
     fireEvent.click(within(dialog).getByRole('button', { name: ca.contactCreate }))
-    expect(await within(dialog).findByText(ca.contactNeedsIdentity)).toBeTruthy()
+    const error = await within(dialog).findByText(ca.contactNeedsIdentity)
     expect(mock.create).not.toHaveBeenCalled()
+    // The one message belongs to the three fields: each of them points to it.
+    for (const label of [ca.contactName, ca.contactEmail, ca.contactPhone]) {
+      const input = within(dialog).getByLabelText(label)
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(input.getAttribute('aria-describedby')).toBe(error.id)
+    }
+    expect(error.id).not.toBe('')
 
     fireEvent.change(within(dialog).getByLabelText(ca.contactName), { target: { value: 'Dani Inventat' } })
     fireEvent.click(within(dialog).getByRole('button', { name: ca.contactCreate }))

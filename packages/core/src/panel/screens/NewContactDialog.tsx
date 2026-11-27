@@ -91,6 +91,7 @@ export function NewContactDialog({
     <Field data-invalid={needsIdentity || undefined}>
       <FieldLabel htmlFor={`${id}-${field}`}>{label}</FieldLabel>
       <Input
+        aria-describedby={needsIdentity ? `${id}-identity` : undefined}
         aria-invalid={needsIdentity || undefined}
         autoComplete="off"
         id={`${id}-${field}`}
@@ -125,7 +126,8 @@ export function NewContactDialog({
             {identityField('name', strings.contactName, 'text')}
             {identityField('email', strings.contactEmail, 'email')}
             {identityField('phone', strings.contactPhone, 'tel')}
-            {needsIdentity && <FieldError>{strings.contactNeedsIdentity}</FieldError>}
+            {/* One message for the three fields: each of them points to it. */}
+            {needsIdentity && <FieldError id={`${id}-identity`}>{strings.contactNeedsIdentity}</FieldError>}
             <Field>
               <FieldLabel htmlFor={`${id}-channel`}>{strings.contactChannel}</FieldLabel>
               <Select onValueChange={(value) => setChannel(MANUAL_CHANNELS.find((c) => c.value === value)?.value ?? 'phone')} value={channel}>

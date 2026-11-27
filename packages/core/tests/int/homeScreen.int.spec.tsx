@@ -13,6 +13,12 @@ const NOW = '2026-01-15T09:00:00.000Z'
 
 afterEach(cleanup)
 
+/** The direct children of every list that are not list items: a list holds list items only (a separator included). */
+const notListItems = (root: ParentNode) =>
+  [...root.querySelectorAll('[role="list"]')].flatMap((list) =>
+    [...list.children].filter((child) => child.getAttribute('role') !== 'listitem').map((child) => child.outerHTML.slice(0, 80)),
+  )
+
 const show = (data: HomeData = fullHome) => render(<HomeScreen data={data} locale="ca" now={NOW} strings={ca} />)
 const hrefs = (root: HTMLElement) => within(root).getAllByRole('link').map((link) => link.getAttribute('href'))
 
@@ -36,6 +42,11 @@ describe('home screen', () => {
       '/admin/contacts?tab=active&id=3',
       '/admin/contacts?tab=todo',
     ])
+  })
+
+  it('every list holds list items only, the separators inside them', () => {
+    const { container } = show()
+    expect(notListItems(container)).toEqual([])
   })
 
   it('says so when there is nothing to do today', () => {
