@@ -4,7 +4,7 @@ import { isOwnerOrSuperAdmin, isTeam } from '../../access/roles.js'
 import { adminLabel } from '../../i18n/adminLabel.js'
 
 import { addNote } from './endpoints/addNote.js'
-import { deleteSubmission } from './hooks/deleteSubmission.js'
+import { deleteSubmission } from './hooks/deleteTogether.js'
 import { recordHistory } from './hooks/recordHistory.js'
 import { requireIdentity } from './hooks/requireIdentity.js'
 import { assigneeLabel, requireTeamAssignee } from './hooks/requireTeamAssignee.js'

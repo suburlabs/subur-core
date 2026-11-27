@@ -372,6 +372,26 @@ describe('demo mode: the public form', () => {
     await expectBlocked(await api(`/form-submissions/${submission.id}`, { as: owner, method: 'DELETE' }), 'delete')
     await payload.delete({ collection: 'form-submissions', id: submission.id })
   })
+
+  it('refuses deleting either side of a contact and its submission, and both stay', async () => {
+    const form = await makeForm()
+    // Created through the local API without a user: the contact hook runs, as for a real submission.
+    const submission = await payload.create({
+      collection: 'form-submissions',
+      data: { form: form.id, submissionData: [{ field: 'nom', value: `${PREFIX}pair` }] },
+    })
+    const { docs } = await payload.find({ collection: 'contacts', depth: 0, where: { submission: { equals: submission.id } } })
+    const contact = docs[0]!
+    await expectBlocked(await api(`/form-submissions/${submission.id}`, { as: owner, method: 'DELETE' }), 'delete submission')
+    await expectBlocked(await api(`/form-submissions?where[id][equals]=${submission.id}`, { as: owner, method: 'DELETE' }), 'bulk delete submissions')
+    await expectBlocked(await api(`/contacts/${contact.id}`, { as: owner, method: 'DELETE' }), 'delete contact')
+    expect(await payload.findByID({ collection: 'form-submissions', depth: 0, id: submission.id })).toMatchObject({ id: submission.id })
+    expect(await reload(contact.id)).toMatchObject({ submission: submission.id })
+
+    // A superadmin is not restricted: deleting the submission takes the contact with it.
+    expect((await api(`/form-submissions/${submission.id}`, { as: superadmin, method: 'DELETE' })).status).toBe(200)
+    await expect(reload(contact.id)).rejects.toThrow()
+  })
 })
 
 describe('demo mode: who is not restricted', () => {

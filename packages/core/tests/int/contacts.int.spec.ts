@@ -2,7 +2,7 @@
 // Signing in issues a JWT: under jsdom the token library rejects the claims object (see teamAccess.int.spec.ts).
 import config from '../fixtures/app/src/payload.config.js'
 import { APIError, getPayload, handleEndpoints, type Payload, ValidationError } from 'payload'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { paragraph, richText } from '../../src/seed/helpers.js'
 import { panelStrings } from '../../src/panel/i18n/strings.js'
@@ -503,6 +503,127 @@ describe('contact access', () => {
     expect(byOwner.status).toBe(200)
     await expect(reload(contact.id)).rejects.toThrow()
     await expect(payload.findByID({ collection: 'form-submissions', id: submission.id })).rejects.toThrow()
+  })
+
+  it('a member cannot delete a submission over REST or GraphQL; the contact and the submission stay', async () => {
+    const form = await contactForm()
+    const submission = await submit(form, [{ field: 'nom', value: 'Ada Prova' }])
+    const contact = (await contactOf(submission))!
+    const token = await tokenOf(member)
+
+    expect((await api(`/form-submissions/${submission.id}`, { method: 'DELETE', token })).status).toBe(403)
+    expect((await api(`/form-submissions?where[id][equals]=${submission.id}`, { method: 'DELETE', token })).status).toBe(403)
+    const { GRAPHQL_POST } = await import('@payloadcms/next/routes')
+    const res = await GRAPHQL_POST(config)(
+      new Request('http://localhost:3000/api/graphql', {
+        body: JSON.stringify({ query: `mutation { deleteFormSubmission(id: ${submission.id}) { id } }` }),
+        headers: { Authorization: `JWT ${token}`, 'Content-Type': 'application/json' },
+        method: 'POST',
+      }),
+    )
+    const result = (await res.json()) as { data?: { deleteFormSubmission?: unknown }; errors?: unknown[] }
+    expect(result.errors?.length).toBeGreaterThan(0)
+    expect(result.data?.deleteFormSubmission ?? null).toBeNull()
+
+    expect(await payload.findByID({ collection: 'form-submissions', id: submission.id })).toMatchObject({ id: submission.id })
+    expect(await reload(contact.id)).toMatchObject({ submission: submission.id })
+  })
+
+  it('the public form still creates a submission; reading needs a session and nobody updates one', async () => {
+    const form = await contactForm()
+    const created = await api('/form-submissions', {
+      body: JSON.stringify({ form: form.id, submissionData: [{ field: 'nom', value: 'Ada Prova' }] }),
+      method: 'POST',
+    })
+    expect(created.status).toBe(201)
+    const { doc } = (await created.json()) as { doc: FormSubmission }
+    await contactOf(doc)
+    expect((await api(`/form-submissions/${doc.id}`, { method: 'GET' })).status).toBe(403)
+    expect((await api(`/form-submissions/${doc.id}`, { method: 'GET', token: await tokenOf(member) })).status).toBe(200)
+    const patched = await api(`/form-submissions/${doc.id}`, {
+      body: JSON.stringify({ submissionData: [] }),
+      method: 'PATCH',
+      token: await tokenOf(owner),
+    })
+    expect(patched.status).toBe(403)
+  })
+
+  it('an owner deletes a submission and its contact goes with it', async () => {
+    const form = await contactForm()
+    const submission = await submit(form, [{ field: 'nom', value: 'Ada Prova' }])
+    const contact = (await contactOf(submission))!
+
+    const res = await api(`/form-submissions/${submission.id}`, { method: 'DELETE', token: await tokenOf(owner) })
+    expect(res.status).toBe(200)
+    await expect(payload.findByID({ collection: 'form-submissions', id: submission.id })).rejects.toThrow()
+    await expect(reload(contact.id)).rejects.toThrow()
+  })
+
+  it('a superadmin deletes a submission that has no contact', async () => {
+    const form = await contactForm()
+    const submission = await submit(form, [{ field: 'nom', value: 'Ada Prova' }], { skipContact: true })
+    const res = await api(`/form-submissions/${submission.id}`, { method: 'DELETE', token: await tokenOf(superadmin) })
+    expect(res.status).toBe(200)
+    await expect(payload.findByID({ collection: 'form-submissions', id: submission.id })).rejects.toThrow()
+  })
+
+  it('a bulk delete of submissions removes their contacts, and of contacts their submissions', async () => {
+    const form = await contactForm()
+    const submissions = [
+      await submit(form, [{ field: 'nom', value: 'Ada Prova' }]),
+      await submit(form, [{ field: 'nom', value: 'Bru Prova' }]),
+      await submit(form, [{ field: 'nom', value: 'Cai Prova' }], { skipContact: true }),
+    ]
+    const contacts = await Promise.all(submissions.slice(0, 2).map(async (s) => (await contactOf(s))!))
+    const token = await tokenOf(owner)
+
+    const bulk = await api(`/form-submissions?where[id][in]=${submissions.map((s) => s.id).join(',')}`, {
+      method: 'DELETE',
+      token,
+    })
+    expect(bulk.status).toBe(200)
+    expect(((await bulk.json()) as { errors: unknown[] }).errors).toEqual([])
+    for (const s of submissions) await expect(payload.findByID({ collection: 'form-submissions', id: s.id })).rejects.toThrow()
+    for (const c of contacts) await expect(reload(c.id)).rejects.toThrow()
+
+    const others = [
+      await submit(form, [{ field: 'nom', value: 'Dan Prova' }]),
+      await submit(form, [{ field: 'nom', value: 'Eva Prova' }]),
+    ]
+    const otherContacts = await Promise.all(others.map(async (s) => (await contactOf(s))!))
+    const byContacts = await api(`/contacts?where[id][in]=${otherContacts.map((c) => c.id).join(',')}`, {
+      method: 'DELETE',
+      token,
+    })
+    expect(byContacts.status).toBe(200)
+    expect(((await byContacts.json()) as { errors: unknown[] }).errors).toEqual([])
+    for (const s of others) await expect(payload.findByID({ collection: 'form-submissions', id: s.id })).rejects.toThrow()
+    for (const c of otherContacts) await expect(reload(c.id)).rejects.toThrow()
+  })
+
+  it('deleting one side deletes the other once: nothing recurses', async () => {
+    const form = await contactForm()
+    const submission = await submit(form, [{ field: 'nom', value: 'Ada Prova' }])
+    const contact = (await contactOf(submission))!
+    const second = await submit(form, [{ field: 'nom', value: 'Bru Prova' }])
+    const secondContact = (await contactOf(second))!
+    const deletes: string[] = []
+    const original = payload.delete.bind(payload)
+    const spy = vi.spyOn(payload, 'delete').mockImplementation(((args: { collection: string }) => {
+      deletes.push(args.collection)
+      return original(args as never)
+    }) as never)
+    try {
+      await payload.delete({ collection: 'form-submissions', id: submission.id })
+      expect(deletes).toEqual(['form-submissions', 'contacts'])
+      deletes.length = 0
+      await payload.delete({ collection: 'contacts', id: secondContact.id })
+      expect(deletes).toEqual(['contacts', 'form-submissions'])
+    } finally {
+      spy.mockRestore()
+    }
+    await expect(reload(contact.id)).rejects.toThrow()
+    await expect(payload.findByID({ collection: 'form-submissions', id: second.id })).rejects.toThrow()
   })
 
   it('a superadmin can delete a contact', async () => {
