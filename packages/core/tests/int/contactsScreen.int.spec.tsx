@@ -214,6 +214,34 @@ describe('contacts screen', () => {
     expect(detail.queryByText(ca.contactHistoryImported)).toBeNull()
   })
 
+  it('opens with the shared screen header at the base text size, the new contact button beside the title', () => {
+    show()
+    const root = screen.getByTestId('contacts-screen')
+    expect(root.className.split(' ')).toContain('text-base')
+    const header = root.querySelector(':scope > header') as HTMLElement
+    expect(within(header).getByRole('heading', { level: 1, name: ca.contactsTitle })).toBeTruthy()
+    expect(within(header).getByText(ca.contactsLead)).toBeTruthy()
+    expect(within(header).getByRole('button', { name: ca.contactNew })).toBeTruthy()
+  })
+
+  it('the search box follows the search in the URL: after a new contact, Back or Forward', () => {
+    const view = show({ ...fullContacts, query: 'ada' })
+    const box = () => screen.getByRole('searchbox') as HTMLInputElement
+    expect(box().value).toBe('ada')
+    fireEvent.change(box(), { target: { value: 'ad' } })
+    expect(box().value).toBe('ad')
+    // A navigation without a search (a contact just created, or Back to the plain list) clears the box.
+    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: '' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+    expect(box().value).toBe('')
+    // Forward to the search brings its term back.
+    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: 'ada' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+    expect(box().value).toBe('ada')
+    // Typing is kept while the URL does not change.
+    fireEvent.change(box(), { target: { value: 'adam' } })
+    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: 'ada' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+    expect(box().value).toBe('adam')
+  })
+
   it('renders a hostile message as text', () => {
     show(withMessage('<img src=x onerror=alert(1)>' + 'a'.repeat(5000)))
     expect(document.querySelector('img')).toBeNull()

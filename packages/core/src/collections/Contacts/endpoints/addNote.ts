@@ -5,6 +5,7 @@ import {
   Forbidden,
   initTransaction,
   killTransaction,
+  NotFound,
   type PayloadRequest,
 } from 'payload'
 
@@ -27,6 +28,16 @@ export const lockContact = async (req: PayloadRequest, id: number): Promise<void
   const transactionID = await req.transactionID
   const db = (transactionID !== undefined && adapter.sessions[transactionID]?.db) || adapter.drizzle
   await db.execute(sql`SELECT id FROM contacts WHERE id = ${id} FOR UPDATE`)
+}
+
+/** The largest id the contacts' integer key holds. */
+const MAX_ID = 2_147_483_647
+
+/** The route's id as the contacts' key, or null when it cannot be one (letters, a fraction, past the key's range). */
+const contactIdOf = (raw: unknown): number | null => {
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null
+  const id = Number(raw)
+  return id <= MAX_ID ? id : null
 }
 
 const bodyOf = async (req: PayloadRequest): Promise<unknown> => {
@@ -53,12 +64,16 @@ export const addNote: Endpoint = {
       return Response.json({ errors: [{ message: stringsFor(req.i18n.language).contactNoteEmpty }] }, { status: 400 })
     }
 
+    // An id that cannot be a contact's answers as one that does not exist, not with the database's type error.
+    const id = contactIdOf(req.routeParams?.id)
+    if (id === null) throw new NotFound(req.t)
+
     const shouldCommit = await initTransaction(req)
     try {
       const contact = await req.payload.findByID({
         collection: 'contacts',
         depth: 0,
-        id: String(req.routeParams?.id),
+        id,
         overrideAccess: false,
         req,
       })

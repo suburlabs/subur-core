@@ -124,6 +124,20 @@ describe('admin panel theme', () => {
     await act(async () => root.unmount())
   })
 
+  it('no panel component uses a class the stylesheet keeps out of generation: it would do nothing', () => {
+    const excluded = [...read('src/css/panel.css').matchAll(/@source not inline\('([^']+)'\)/g)].flatMap((m) => m[1]!.split(/\s+/))
+    expect(excluded).toContain('select-all')
+    const offenders = walk(path.join(PKG, 'src/panel'))
+      .filter((file) => file.endsWith('.tsx'))
+      .flatMap((file) =>
+        [...readFileSync(file, 'utf8').matchAll(/className=(?:"([^"]*)"|\{([^}]*)\})/g)].flatMap((m) => {
+          const tokens = (m[1] ?? [...(m[2] ?? '').matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)].map((q) => q[1] ?? q[2] ?? q[3]).join(' ')).split(/\s+/)
+          return tokens.filter((token) => excluded.includes(token)).map((token) => `${path.relative(PKG, file)}: ${token}`)
+        }),
+      )
+    expect(offenders).toEqual([])
+  })
+
   it('panel.css is a generated file', () => {
     expect(GENERATED_FILES).toContain('src/app/(subur)/panel.css')
   })

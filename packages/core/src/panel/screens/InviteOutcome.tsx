@@ -48,7 +48,7 @@ function InviteLink({ link, strings }: { link: string; strings: PanelStrings }):
       <Item size="sm" variant="muted">
         <ItemContent className="min-w-0">
           <ItemTitle>{strings.teamInviteLink}</ItemTitle>
-          <p className="font-mono text-xs break-all select-all" data-testid="invite-link" ref={linkRef}>
+          <p className="font-mono text-xs break-all" data-testid="invite-link" ref={linkRef}>
             {link}
           </p>
         </ItemContent>

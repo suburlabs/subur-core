@@ -21,6 +21,7 @@ import { ContactDetailPanel } from './ContactDetailPanel.js'
 import { agendaHref, type AgendaState, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
 import { FigureCard } from './FigureCard.js'
 import { NewContactDialog } from './NewContactDialog.js'
+import { ScreenHeader } from './ScreenHeader.js'
 import { StatusControls, StatusPill } from './StatusPill.js'
 import { useKeepFocus } from './useKeepFocus.js'
 
@@ -58,6 +59,12 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
   const [busyId, setBusyId] = useState<number | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [query, setQuery] = useState(data.query)
+  // The box follows the URL's search whenever it changes (a new contact, Back, Forward); typing is kept until then.
+  const [urlQuery, setUrlQuery] = useState(data.query)
+  if (urlQuery !== data.query) {
+    setUrlQuery(data.query)
+    setQuery(data.query)
+  }
   const actions = useMemo(() => given ?? createRestActions().contacts, [given])
   const onChanged = givenOnChanged ?? (() => router.refresh())
   const detailRef = useRef<HTMLDivElement>(null)
@@ -115,21 +122,21 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
 
   return (
     <TooltipProvider>
-      <div className="@container flex flex-col gap-6 px-(--gutter-h) pt-2 pb-12 text-foreground" data-testid="contacts-screen">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="font-serif text-4xl leading-tight font-normal tracking-tight">{strings.contactsTitle}</h1>
-            <p className="text-muted-foreground">{strings.contactsLead}</p>
-          </div>
-          <NewContactDialog
-            create={actions.create}
-            onCreated={(id) => {
-              onChanged()
-              navigate({ id, page: 1, query: '', tab: 'todo' })
-            }}
-            strings={strings}
-          />
-        </header>
+      <div className="@container flex flex-col gap-6 px-(--gutter-h) pt-2 pb-12 text-base text-foreground" data-testid="contacts-screen">
+        <ScreenHeader
+          action={
+            <NewContactDialog
+              create={actions.create}
+              onCreated={(id) => {
+                onChanged()
+                navigate({ id, page: 1, query: '', tab: 'todo' })
+              }}
+              strings={strings}
+            />
+          }
+          lead={strings.contactsLead}
+          title={strings.contactsTitle}
+        />
 
         <section aria-label={strings.contactsFiguresLabel} className="grid grid-cols-3 gap-2 @min-[560px]:gap-3" role="region">
           {FIGURES.map((figure) => (

@@ -446,12 +446,14 @@ describe('notes endpoint', () => {
     const contact = await createAs(owner, { name: 'Ada Prova' })
     expect((await postNote(contact.id, { body: 'Anònim' })).status).toBe(403)
     expect((await postNote(999_999_999, { body: 'Trucat' }, await tokenOf(member))).status).toBe(404)
-    const notAnId = await api('/contacts/abc/notes', {
-      body: JSON.stringify({ body: 'Trucat' }),
-      method: 'POST',
-      token: await tokenOf(member),
-    })
-    expect(notAnId.status).toBe(404)
+    // An id that is not one (letters, a fraction, past the column's range) answers like a contact that does not exist.
+    const missing = await postNote(999_999_999, { body: 'Trucat' }, await tokenOf(member))
+    const notFound = await missing.json()
+    for (const id of ['abc', '1.5', '2147483648', '99999999999999999999']) {
+      const res = await api(`/contacts/${id}/notes`, { body: JSON.stringify({ body: 'Trucat' }), method: 'POST', token: await tokenOf(member) })
+      expect(res.status, id).toBe(404)
+      expect(await res.json(), id).toEqual(notFound)
+    }
     expect((await postNote(contact.id, { body: 'Agència' }, await tokenOf(superadmin))).status).toBe(200)
     expect((await reload(contact.id)).notes?.map((n) => n.body)).toEqual(['Agència'])
   })
