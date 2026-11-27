@@ -44,16 +44,16 @@ En un membre d'un *workspace* (com `examples/demo`, que no és l'arrel del seu r
 
 `buildSuburConfig(siteConfig, { baseDir, … })` (a `src/payload.config.ts`, plantilla exacta) accepta, a més de les que ja hi eren:
 
-- `demo` (`boolean`): activa el mode demo. Sense valor, el decideix la variable d'entorn `SUBUR_DEMO=1`; per defecte és apagat. En mode demo el servidor només deixa canviar l'estat, la data de seguiment i el responsable d'un contacte, respon amb un 403 a la resta d'escriptures (notes, invitacions, restabliment de contrasenya incloses), el formulari públic respon com sempre però no desa res i no s'envia cap correu. Serveix per a un compte compartit d'una demo pública.
+- `demo` (`boolean`): activa el mode demo. Sense valor, el decideix la variable d'entorn `SUBUR_DEMO=1`; per defecte és apagat. En mode demo el servidor només deixa canviar l'estat, la data de seguiment i el responsable d'un contacte, respon amb un 403 a la resta d'escriptures (notes, invitacions, restabliment de contrasenya incloses), el formulari públic respon com sempre però no desa res i no s'envia cap correu. Un avís damunt de totes les pantalles del panell, a qualsevol amplada, diu que és una demo amb dades fictícies. Serveix per a un compte compartit d'una demo pública.
 - `panel.suburMark` (`boolean`, per defecte `true`): `false` treu del panell el nom i el text del logotip de Subur (per a un client que deixa el servei).
 
 ## El panell
 
-El panell és la interfície que veu el client: una barra lateral pròpia a totes les pantalles i les pantalles Inici (que substitueix el tauler del motor), Contactes, Servei, Equip, Configuració del web i Ajuda; en clar i fosc, i en català, castellà i anglès, en tracte informal. Viu a `src/panel/`: `shell/` (la barra lateral), `screens/` i `views/` (les pantalles i la seva càrrega de dades), `ui/` (components de shadcn/ui) i `i18n/` (els textos).
+El panell és la interfície que veu el client: una barra lateral pròpia a totes les pantalles i les pantalles Inici (que substitueix el tauler del motor), Contactes, Servei, Equip, Ajustos de la web i Ajuda; en clar i fosc, i en català, castellà i anglès, en tracte informal. Viu a `src/panel/`: `shell/` (la barra lateral), `screens/` i `views/` (les pantalles i la seva càrrega de dades), `ui/` (components de shadcn/ui) i `i18n/` (els textos).
 
 Rols: `admin` és el propietari de la web i gestiona l'equip; `member` és un membre de l'equip (no veu Servei ni Equip); `superadmin` és l'operador. Un propietari convida amb `POST /api/users/invite` i `POST /api/users/:id/invite`: per correu si la web té correu de sortida, i si no, amb un enllaç per copiar.
 
-Les pantalles **no importen mai el motor**: tot el que el panell en fa servir (claus de configuració, importacions d'execució, variables i classes CSS) és a `src/panel/engine/surface.ts`, i `tests/int/engineSurface.int.spec.ts` falla quan una actualització del motor en treu alguna cosa. Qualsevol cosa nova que el panell prengui del motor s'hi afegeix en el mateix canvi.
+Les pantalles **no importen mai el motor**: el que el panell en fa servir és a `src/panel/engine/surface.ts`. `tests/int/engineSurface.int.spec.ts` comprova contra el motor instal·lat les claus de configuració, les importacions d'execució, les variables CSS i els selectors de la llista, i falla si una importació d'execució del motor dins de `src/panel/` (fora d'`ui/`) no hi és o si la llista en porta una que ja no es fa servir. La resta de dependències del comportament del motor (la capa CSS on declara els estils, els noms d'operació que reben els *hooks*, el bloqueig de files dins de la transacció, les rutes REST, entre d'altres) són a la llista `behaviours`, cadascuna amb la prova que la fixa. Qualsevol cosa nova que el panell prengui del motor s'hi afegeix en el mateix canvi.
 
 ### Fulls d'estils, fonts i exports
 
@@ -73,11 +73,11 @@ pnpm dlx shadcn@latest add <nom> --view
 
 `--view` no escriu cap fitxer: imprimeix el codi oficial del component (l'argument opcional, `--view <fitxer>`, tria quin dels fitxers del component es mostra; no és una destinació). Aquest codi es desa a `src/panel/ui/<nom>.tsx` sense tocar-ne l'interior; només es reescriuen les línies d'importació a la convenció d'aquest paquet (`cn` des de `../../utilities/ui.js`, els germans com `./x.js`). Si el component en necessita d'altres (per exemple, `field` necessita `label` i `separator`), es porten igual.
 
-`add <nom> --diff` ha de mostrar només aquestes línies d'importació com a diferència. Els components que usen estat o gestors porten la directiva `'use client'` pròpia de shadcn; `tests/int/useClient.int.spec.ts` fixa quants mòduls de `src` la porten, i s'hi actualitza el recompte.
+Els components que usen estat o gestors porten la directiva `'use client'` pròpia de shadcn; `tests/int/useClient.int.spec.ts` fixa quants mòduls de `src` la porten, i s'hi actualitza el recompte.
 
 ### Dades personals
 
-La col·lecció `contacts` (taules `contacts`, `contacts_notes` i `contacts_history`) guarda dades personals: nom, contacte i notes de qui escriu pel formulari. La reben tots els enviaments del formulari i també es poden crear a mà. Dues migracions la porten: `…_panel_member_role` (el valor `member` del rol) i `…_panel_contacts` (les taules, i un contacte per enviament existent, en estat «contactat»); corren quan el servei arrenca (`SUBUR_RUN_MIGRATIONS=1`) o amb `subur migrate`.
+La col·lecció `contacts` (taules `contacts`, `contacts_notes` i `contacts_history`) guarda dades personals: nom, contacte i notes de qui escriu pel formulari. La reben tots els enviaments del formulari i també es poden crear a mà. Un contacte i l'enviament d'on ve s'esborren junts, en la mateixa transacció, s'esborri el que s'esborri; esborrar-los és cosa del propietari o de l'operador. Dues migracions la porten: `…_panel_member_role` (el valor `member` del rol) i `…_panel_contacts` (les taules, i un contacte per enviament existent, en estat «contactat» i amb la línia d'historial «Importat dels enviaments anteriors al panell nou»); corren quan el servei arrenca (`SUBUR_RUN_MIGRATIONS=1`) o amb `subur migrate`.
 
 ## Actualitzar el nucli
 
