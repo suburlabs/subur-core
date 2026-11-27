@@ -3,7 +3,8 @@ import { getPayload } from 'payload'
 
 import { panelStrings } from '../../../../packages/core/src/panel/i18n/strings.js'
 import config from '../../src/payload.config.js'
-import { demoUsers, seedPanel } from '../../src/site/seed/panel'
+import { demoUsers, seedPanel } from '../../scripts/panel-seed'
+import { assertDemoDb } from '../helpers/assertDemoDb'
 import { login } from '../helpers/login'
 
 // The public demo end to end, against a server started with `SUBUR_DEMO=1` (Playwright cannot start it in that mode, and
@@ -28,9 +29,11 @@ const expectNotice = async (page: Page, where: string): Promise<void> => {
 test.describe('the public demo', () => {
   // Starts and ends from the seeded panel, so the demo is left as it was found.
   test.beforeAll(async () => {
+    assertDemoDb()
     await seedPanel(await getPayload({ config }))
   })
   test.afterAll(async () => {
+    assertDemoDb()
     await seedPanel(await getPayload({ config }))
   })
 

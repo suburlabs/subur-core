@@ -5,7 +5,7 @@ import type { Contact, User } from '@suburlabs/core/types'
 // exist. Every person here is invented and says so by name, and every address is on a reserved `.example` domain. The
 // demo runs with `SUBUR_DEMO=1`: visitors move contacts on, set follow-ups and assign them, and nothing else is saved.
 
-/** The engine's instance, as the core seed takes it: `src/site/` imports only from the package (`subur check`). */
+/** The engine's instance, as the core seed takes it: this file lives in `scripts/`, outside the client-shaped `src/site/`, and imports only from the package. */
 type BasePayload = Parameters<typeof flushSiteCacheAfterSeed>[0]
 
 type DemoRole = 'admin' | 'member'

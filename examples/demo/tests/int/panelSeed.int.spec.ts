@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // Package internals, through the workspace source path (rule of the demo's tests, Task 16; D56)
 import { dayOfStored, PANEL_TIMEZONE, todayIn } from '../../../../packages/core/src/panel/data/today.js'
 import config from '../../src/payload.config'
-import { demoContacts, demoUsers, seedPanel } from '../../src/site/seed/panel'
+import { demoContacts, demoUsers, seedPanel } from '../../scripts/panel-seed'
 
 const RESERVED = /@[a-z0-9.-]+\.example$/
 

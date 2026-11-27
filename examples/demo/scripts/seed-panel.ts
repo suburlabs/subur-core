@@ -2,7 +2,7 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
 
-import { seedPanel } from '../src/site/seed/panel'
+import { seedPanel } from './panel-seed'
 
 const payload = await getPayload({ config })
 await seedPanel(payload)
