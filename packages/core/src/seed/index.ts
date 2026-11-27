@@ -79,7 +79,9 @@ export async function runSeed<S extends string, K extends string>({
   assertSeedAllowed({ env: process.env, existingPages: totalDocs })
 
   payload.logger.info('Seed: limpiando contenido')
-  for (const collection of ['form-submissions', 'forms', 'redirects', 'media', 'pages'] as const) {
+  // Contacts first: they hold the personal data of the submissions they came from, and deleting one also deletes its
+  // submission. Deleted after them, a submission would leave its contact behind, unlinked.
+  for (const collection of ['contacts', 'form-submissions', 'forms', 'redirects', 'media', 'pages'] as const) {
     // `media` és l'única col·lecció amb fitxers: un objecte `context` nou per
     // esborrat, pel mateix motiu que a `media.ts` (el complement
     // d'emmagatzematge S3 recorda el primer fitxer dins l'objecte `context`

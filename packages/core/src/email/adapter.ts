@@ -2,9 +2,12 @@ import { resendAdapter } from '@payloadcms/email-resend'
 
 type Env = Record<string, string | undefined>
 
-/** Whether the site has outgoing email. The one condition `emailAdapter` and the invitation both go by. */
+/**
+ * Whether the site has outgoing email. The one condition `emailAdapter` and the invitation both go by. A demo
+ * (`SUBUR_DEMO=1`) never sends email, even with a key: demo mode also removes the adapter (`panel/demo.ts`).
+ */
 export function hasOutgoingEmail(env: Env = process.env): boolean {
-  return Boolean(env.RESEND_API_KEY?.trim())
+  return Boolean(env.RESEND_API_KEY?.trim()) && env.SUBUR_DEMO !== '1'
 }
 
 /**

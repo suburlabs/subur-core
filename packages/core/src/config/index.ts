@@ -27,6 +27,7 @@ import { defaultLocaleOf, type SiteConfig } from '../site/index.js'
 import { ensureSuperAdmin } from '../utilities/ensureSuperAdmin.js'
 import { getServerSideURL } from '../utilities/getURL.js'
 import { shouldRunMigrations } from '../utilities/migrationsGate.js'
+import { applyDemoMode } from '../panel/demo.js'
 import { SUPPORT_EMAIL_DEFAULT } from '../panel/options.js'
 import { createPages } from './pages.js'
 import { createSubscription } from './subscription.js'
@@ -56,6 +57,7 @@ export const migrationDirOf = (env: NodeJS.ProcessEnv): string =>
  */
 export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel, support }: SuburConfigOptions): Promise<SanitizedConfig> {
   const defaultLocale = defaultLocaleOf(siteConfig)
+  const demoMode = demo ?? process.env.SUBUR_DEMO === '1'
   const supportEmail = support?.email ?? SUPPORT_EMAIL_DEFAULT
   const suburMark = panel?.suburMark ?? true
   return buildConfig({
@@ -102,7 +104,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
     collections: [createPages(siteConfig), Media, Users, Contacts],
     cookiePrefix: 'subur',
     cors: [getServerSideURL()].filter(Boolean),
-    custom: { subur: { demo: demo ?? process.env.SUBUR_DEMO === '1', siteName: siteConfig.name, suburMark, supportEmail } },
+    custom: { subur: { demo: demoMode, siteName: siteConfig.name, suburMark, supportEmail } },
     db: postgresAdapter({
       migrationDir: migrationDirOf(process.env),
       pool: { connectionString: process.env.DATABASE_URL || '' },
@@ -164,7 +166,8 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
     onInit: async (payload) => {
       await ensureSuperAdmin(payload)
     },
-    plugins: plugins(siteConfig),
+    // Demo mode last, so it also guards the plugins' collections (`panel/demo.ts`). Off, the plugins are the usual ones.
+    plugins: demoMode ? [...plugins(siteConfig), applyDemoMode] : plugins(siteConfig),
     secret: process.env.SUBUR_SECRET,
     sharp,
     // Els tipus són els del paquet (`src/types/subur-types.ts`): el client no en genera en arrencar.

@@ -83,6 +83,19 @@ describe('runSeed (motor, spec §3.5)', () => {
     // Es rebutja abans d'esborrar res: hi continuen les dues pàgines de la sembra anterior.
     expect((await payload.count({ collection: 'pages' })).totalDocs).toBe(2)
   })
+  it('deletes the contacts before the form submissions they came from: no personal data survives a reseed', async () => {
+    const payload = await getPayload({ config })
+    await runSeed({ content, media, payload, repoRoot: dir, siteConfig })
+    const { docs: forms } = await payload.find({ collection: 'forms', depth: 0, limit: 1 })
+    // A submission opens a contact through the form hook; another contact is opened by hand.
+    await payload.create({ collection: 'form-submissions', data: { form: forms[0]!.id, submissionData: [{ field: 'nom', value: 'Persona Inventada' }] } })
+    await payload.create({ collection: 'contacts', data: { channel: 'phone', name: 'Persona Inventada', status: 'new' } })
+    expect((await payload.count({ collection: 'contacts' })).totalDocs).toBeGreaterThanOrEqual(2)
+
+    await runSeed({ content, media, payload, repoRoot: dir, siteConfig })
+    expect((await payload.count({ collection: 'contacts' })).totalDocs).toBe(0)
+    expect((await payload.count({ collection: 'form-submissions' })).totalDocs).toBe(0)
+  })
   it('rebutja un contingut sense la pàgina home', async () => {
     const payload = await getPayload({ config })
     await expect(runSeed({ content: { ...content, pageSlugs: ['contacte'] }, media, payload, repoRoot: dir, siteConfig })).rejects.toThrow(/home/)
