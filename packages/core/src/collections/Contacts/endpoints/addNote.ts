@@ -22,7 +22,7 @@ type DrizzleAdapter = {
  * the other: each update rewrites the whole list, and without the lock the second would drop the first. The session is
  * resolved as in `protectLastSuperAdmin.ts`.
  */
-const lockContact = async (req: PayloadRequest, id: number): Promise<void> => {
+export const lockContact = async (req: PayloadRequest, id: number): Promise<void> => {
   const adapter = req.payload.db as unknown as DrizzleAdapter
   const transactionID = await req.transactionID
   const db = (transactionID !== undefined && adapter.sessions[transactionID]?.db) || adapter.drizzle

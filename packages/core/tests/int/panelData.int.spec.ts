@@ -119,6 +119,35 @@ describe('follow-up days', () => {
     expect((await query(ownerCtx, { query: contact.name ?? '' })).rows[0]?.followUpOn).toBeNull()
   })
 
+  it("the REST client's routes and body shapes match the engine's own handlers", async () => {
+    const restAs = async (user: User) => {
+      const token = await tokenOf(user)
+      return createRestActions(((url: string, init?: RequestInit) => api(url.replace('/api', ''), { ...init, token })) as unknown as typeof fetch)
+    }
+    const asOwner = await restAs(owner)
+    // `POST /api/contacts` answers `{ doc: { id } }`.
+    const { id } = await asOwner.contacts.create({ channel: 'phone', name: `${PREFIX}rest` })
+    contactIds.push(id)
+    await asOwner.contacts.setStatus(id, 'contacted')
+    await asOwner.contacts.setAssignee(id, member.id)
+    await asOwner.contacts.setSubject(id, 'Reforma')
+    expect(await payload.findByID({ collection: 'contacts', depth: 0, id })).toMatchObject({ assignee: member.id, status: 'contacted', subject: 'Reforma' })
+
+    // A refusal arrives as `{ errors: [{ message }] }`: the engine's own message, not the generic one.
+    const failure = await (await restAs(member)).contacts.remove(id).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ status: 403 })
+    expect((failure as Error).message).toBe((await (await api(`/contacts/${id}`, { method: 'DELETE', token: await tokenOf(member) })).json()).errors[0].message)
+
+    await asOwner.contacts.remove(id)
+    await expect(payload.findByID({ collection: 'contacts', id })).rejects.toThrow()
+
+    const leaving = await make('member', 'leaving-rest')
+    await asOwner.team.setRole(leaving.id, 'admin')
+    expect((await payload.findByID({ collection: 'users', depth: 0, id: leaving.id })).role).toBe('admin')
+    await asOwner.team.remove(leaving.id)
+    await expect(payload.findByID({ collection: 'users', id: leaving.id })).rejects.toThrow()
+  })
+
   it('a follow-up dated today in Madrid is due at 23:30 Madrid (winter)', async () => {
     const dueToday = await makeContact({ followUpOn: '2026-01-15T12:00:00.000Z', status: 'contacted' })
     const dueBare = await makeContact({ followUpOn: '2026-01-15T00:00:00.000Z', status: 'quoted' })

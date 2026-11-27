@@ -226,6 +226,20 @@ describe('demo mode: contacts', () => {
     expect((await reload(contact.id)).subject).toBe('Original subject')
   }, GRAPHQL_TIMEOUT)
 
+  it('logs a refusal at info level, without a stack, as the engine logs its own 403s', async () => {
+    const contact = await makeContact()
+    const info = vi.spyOn(payload.logger, 'info')
+    const error = vi.spyOn(payload.logger, 'error')
+    try {
+      await expectBlocked(await api(`/contacts/${contact.id}`, { as: owner, body: { subject: 'x' }, method: 'PATCH' }), 'update')
+      expect(info).toHaveBeenCalledWith({ msg: expect.stringMatching(new RegExp(DEMO_MESSAGES.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'))) })
+      expect(error).not.toHaveBeenCalled()
+    } finally {
+      info.mockRestore()
+      error.mockRestore()
+    }
+  })
+
   it('answers in the language of the request', async () => {
     const contact = await makeContact()
     for (const language of ['ca', 'es', 'en'] as const) {

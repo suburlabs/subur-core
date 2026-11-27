@@ -30,8 +30,15 @@ export class DemoBlocked extends APIError {
   }
 }
 
-/** Operations that write nothing a visitor chooses: reading, and keeping a session (signing in, refreshing it). */
-const ALLOWED_OPERATIONS = new Set(['count', 'countVersions', 'login', 'read', 'readDistinct', 'refresh'])
+/**
+ * Operations that write nothing a visitor chooses: reading, and keeping a session (signing in, refreshing it). The
+ * names are the ones the engine gives `beforeOperation`: it maps its collection operations onto them first, so reading
+ * a version (`findVersions`, `findVersionByID`) arrives as `read`; a global's version reads run no such hook. The
+ * operations left out all write: `create`, `update`, `delete`, `restoreVersion`, `forgotPassword`, `resetPassword`,
+ * `unlock`. `engineSurface.int.spec.ts` checks these names against the installed engine.
+ */
+export const DEMO_ALLOWED_OPERATIONS: readonly string[] = ['count', 'countVersions', 'login', 'read', 'readDistinct', 'refresh']
+const ALLOWED_OPERATIONS = new Set(DEMO_ALLOWED_OPERATIONS)
 
 /** Set on the request by the guard when a visitor sends the public form: the submission is discarded once created. */
 const DISCARD_SUBMISSION = 'demoDiscardSubmission'
