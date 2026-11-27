@@ -8,8 +8,9 @@ export type ContactDraft = { name: string | null; email: string | null; phone: s
 
 /**
  * A text field whose name starts like this is the phone, never the name. Field names are identifiers the editor
- * writes in the site's language (`telefon`, `telefono`, `phone`, `mobil`, `movil`). `backfill.ts` repeats this rule in
- * SQL: keep both in step (a test compares them on the same data).
+ * writes in the site's language (`telefon`, `telefono`, `phone`, `mobil`, `movil`). `backfill.ts` applied this rule in
+ * SQL for the migration that opened contacts for older submissions; that file is frozen with the migration, and the
+ * test that compares both on the same data records what the migration did. A later change here is not repeated there.
  */
 const PHONE_NAME = /^(tel|phone|mobil|movil)/i
 
@@ -66,7 +67,8 @@ export const formFieldsOf = (form: Pick<Form, 'fields'>): FormFieldDef[] =>
 
 /**
  * Every new form submission opens a contact (`channel: 'form'`, `status: 'new'`) linked to it, in the same
- * transaction. `context.skipContact` turns this off (tests of the backfill).
+ * transaction. `context.skipContact` turns this off: demo mode sets it for a visitor's submission (which it discards),
+ * and the tests use it to make submissions without a contact.
  *
  * The form is read in the default language without fallback, as `backfillContacts` does in SQL, so both produce the
  * same labels. It is read without `req` on purpose: passing a language with `req` would change the language of the

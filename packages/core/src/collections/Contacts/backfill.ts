@@ -14,6 +14,10 @@ const blocksOf = (type: 'checkbox' | 'email' | 'text' | 'textarea', locale: null
   WHERE b._path = 'fields'`
 
 /**
+ * FROZEN together with migration `20261126_164250_panel_contacts` once that migration is published: it calls this
+ * function, so changing it would change what an already published migration does on the databases that have not run it
+ * yet. Any new behaviour goes into a new function and a new migration.
+ *
  * Opens a contact for every form submission that has none: the requests a site received before contacts existed. They
  * are taken as already handled (`status: 'contacted'`), with one history line `{ from: null, to: 'contacted' }` dated
  * when the submission arrived; the contact also takes that date as its creation date.
