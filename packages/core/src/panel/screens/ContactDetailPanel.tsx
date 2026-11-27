@@ -64,12 +64,19 @@ export function ContactDetailPanel({
   const [noteEmpty, setNoteEmpty] = useState(false)
   const keepFocus = useKeepFocus(busy)
   const deleteRef = useRef<HTMLButtonElement>(null)
+  const subjectRef = useRef<HTMLInputElement>(null)
+  const assigneeRef = useRef<HTMLButtonElement>(null)
+  const followUpRef = useRef<HTMLInputElement>(null)
   /** While a confirmed delete runs, the dialog does not hand the focus back to the delete button: the screen moves it. */
   const deleting = useRef(false)
 
-  /** Runs one write; on success the screen reloads its data, on failure the message stays here. */
-  async function run(write: () => Promise<void>, after?: () => void): Promise<boolean> {
-    keepFocus()
+  /**
+   * Runs one write; on success the screen reloads its data, on failure the message stays here. `focusTarget` is where the
+   * focus returns afterwards when it should not be the control that started it: a popover's item, or a save button that
+   * the saved value disables.
+   */
+  async function run(write: () => Promise<void>, after?: () => void, focusTarget?: HTMLElement | null): Promise<boolean> {
+    keepFocus(focusTarget)
     setBusy(true)
     setError(null)
     try {
@@ -87,16 +94,16 @@ export function ContactDetailPanel({
 
   const saveSubject = (event: FormEvent) => {
     event.preventDefault()
-    void run(() => actions.setSubject(contact.id, subject.trim()))
+    void run(() => actions.setSubject(contact.id, subject.trim()), undefined, subjectRef.current)
   }
   const saveFollowUp = (event: FormEvent) => {
     event.preventDefault()
-    void run(() => actions.setFollowUp(contact.id, followUp === '' ? null : followUp))
+    void run(() => actions.setFollowUp(contact.id, followUp === '' ? null : followUp), undefined, followUpRef.current)
   }
   const changeAssignee = async (value: string) => {
     const previous = assignee
     setAssignee(value)
-    const saved = await run(() => actions.setAssignee(contact.id, value === UNASSIGNED ? null : Number(value)))
+    const saved = await run(() => actions.setAssignee(contact.id, value === UNASSIGNED ? null : Number(value)), undefined, assigneeRef.current)
     if (!saved) setAssignee(previous)
   }
   const addNote = (event: FormEvent) => {
@@ -105,7 +112,7 @@ export function ContactDetailPanel({
     setNoteEmpty(body === '')
     if (body !== '') void run(() => actions.addNote(contact.id, body), () => setNote(''))
   }
-  const changeStatus = (status: ContactStatus) => void run(() => actions.setStatus(contact.id, status))
+  const changeStatus = (status: ContactStatus, focusTarget?: HTMLElement | null) => void run(() => actions.setStatus(contact.id, status), undefined, focusTarget)
   const remove = async () => {
     deleting.current = true
     const done = run(() => actions.remove(contact.id), onDeleted)
@@ -198,6 +205,7 @@ export function ContactDetailPanel({
                   autoComplete="off"
                   id={`${id}-subject`}
                   onChange={(event) => setSubject(event.target.value)}
+                  ref={subjectRef}
                   placeholder={strings.contactSubjectPlaceholder}
                   value={subject}
                 />
@@ -213,7 +221,7 @@ export function ContactDetailPanel({
           <Field>
             <FieldLabel htmlFor={`${id}-assignee`}>{strings.contactAssignee}</FieldLabel>
             <Select disabled={busy} onValueChange={(value) => void changeAssignee(value)} value={assignee}>
-              <SelectTrigger className="w-full" data-testid="contact-assignee" id={`${id}-assignee`}>
+              <SelectTrigger className="w-full" data-testid="contact-assignee" id={`${id}-assignee`} ref={assigneeRef}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -233,7 +241,13 @@ export function ContactDetailPanel({
             <Field>
               <FieldLabel htmlFor={`${id}-follow-up`}>{strings.contactFollowUp}</FieldLabel>
               <InputGroup>
-                <InputGroupInput id={`${id}-follow-up`} onChange={(event) => setFollowUp(event.target.value)} type="date" value={followUp} />
+                <InputGroupInput
+                  id={`${id}-follow-up`}
+                  onChange={(event) => setFollowUp(event.target.value)}
+                  ref={followUpRef}
+                  type="date"
+                  value={followUp}
+                />
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton disabled={busy || followUp === (contact.followUpOn ?? '')} type="submit">
                     {strings.contactSave}

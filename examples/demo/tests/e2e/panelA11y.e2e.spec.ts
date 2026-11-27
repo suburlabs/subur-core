@@ -152,6 +152,20 @@ async function tabTo(page: Page, target: Locator, step: string, backwards = fals
   }
 }
 
+/** In an open menu or listbox, moves with the arrow keys until `option` has the focus, then chooses it with Enter. */
+async function choose(page: Page, option: Locator, step: string): Promise<void> {
+  await expect(option).toBeVisible()
+  for (const key of ['ArrowDown', 'ArrowUp'] as const)
+    for (let presses = 0; presses < 10; presses++) {
+      if (await isFocused(option)) {
+        await page.keyboard.press('Enter')
+        return
+      }
+      await page.keyboard.press(key)
+    }
+  throw new Error(`${step}: the arrow keys never reached the option`)
+}
+
 test.describe('panel accessibility', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { height: 900, width: 1280 } })
   // axe over a whole panel screen takes seconds; a test walks up to twelve of them.
@@ -277,6 +291,34 @@ test.describe('panel accessibility', () => {
     await expect.poll(() => isFocused(add), { message: 'focus stays on "add the note"' }).toBe(true)
     await expectFocusVisible(page, 'add the note, after adding')
 
+    // Change the status through the menu: the menu's item goes away with it, and the focus comes back to the menu's button.
+    const menu = detail.getByRole('button', { name: `Change the status of ${name}` })
+    await tabTo(page, menu, 'reach the status menu', true)
+    await expectFocusVisible(page, 'status menu')
+    await page.keyboard.press('Enter')
+    await choose(page, page.getByRole('menuitemradio', { name: 'Quote sent' }), 'choose "Quote sent"')
+    await expect(detail.locator('[data-status]').first()).toHaveAttribute('data-status', 'quoted')
+    await expect.poll(() => isFocused(menu), { message: 'focus back on the status menu' }).toBe(true)
+    await expectFocusVisible(page, 'status menu, after the change')
+
+    // Change the assignee through its list: the focus comes back to the list's button.
+    const assignee = detail.getByTestId('contact-assignee')
+    await tabTo(page, assignee, 'reach the assignee')
+    await expectFocusVisible(page, 'assignee')
+    await page.keyboard.press('Enter')
+    await choose(page, page.getByRole('option', { name: OWNER.email }), 'choose the owner')
+    await expect(assignee).toContainText(OWNER.email)
+    await expect.poll(() => isFocused(assignee), { message: 'focus back on the assignee' }).toBe(true)
+    await expectFocusVisible(page, 'assignee, after the change')
+    // Saved, not only shown.
+    const payload = await getPayload({ config })
+    await expect
+      .poll(async () => {
+        const contact = await payload.findByID({ collection: 'contacts', depth: 1, id })
+        return typeof contact.assignee === 'object' ? contact.assignee?.email : null
+      })
+      .toBe(OWNER.email)
+
     // Open and cancel the delete confirmation: focus comes back to the delete button.
     const remove = detail.getByRole('button', { name: 'Delete the contact' })
     await tabTo(page, remove, 'reach delete')
@@ -340,6 +382,25 @@ test.describe('panel accessibility', () => {
     await expect(page.getByTestId(`contact-row-${deletedId}`)).toHaveCount(0)
     await expect.poll(() => isFocused(list), { message: 'focus on the list after deleting' }).toBe(true)
     await expectFocusVisible(page, 'the list, after deleting')
+  })
+
+  test("from the keyboard, a member's role changes and the focus comes back to the role menu", async ({ page }) => {
+    await login({ page, user: OWNER })
+    await page.goto('/admin/team')
+    const role = page.getByTestId(/^team-member-/).filter({ hasText: MEMBER.email }).getByRole('combobox')
+    await tabTo(page, role, 'reach the role menu')
+    for (const label of ['Owner', 'Member']) {
+      await page.keyboard.press('Enter')
+      await choose(page, page.getByRole('option', { name: label }), `choose ${label}`)
+      await expect(role).toContainText(label)
+      // The server's answer reloads the team: the row is enabled again and the focus is back on its role menu.
+      await expect(role).toBeEnabled()
+      await expect.poll(() => isFocused(role), { message: `focus back on the role menu (${label})` }).toBe(true)
+      await expectFocusVisible(page, `role menu, after choosing ${label}`)
+    }
+    const payload = await getPayload({ config })
+    const { docs } = await payload.find({ collection: 'users', where: { email: { equals: MEMBER.email } } })
+    expect(docs.map((doc) => doc.role)).toEqual(['member'])
   })
 
   test('the invitation link leaves no blank gap under it', async ({ page }) => {

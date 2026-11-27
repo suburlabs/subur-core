@@ -25,6 +25,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../ui/select.js'
 import { InviteDialog, isRole, ResendDialog, type TeamRole } from './InviteDialog.js'
 import { ScreenHeader } from './ScreenHeader.js'
+import { useKeepFocus } from './useKeepFocus.js'
 
 export type TeamScreenProps = {
   /** The writes; the browser's REST client by default. */
@@ -165,6 +166,9 @@ function MemberRow({
 }): JSX.Element {
   const emailId = useId()
   const name = member.name || strings.contactNoName
+  const roleRef = useRef<HTMLButtonElement>(null)
+  /** The row is disabled while its write runs: once done, the focus goes back to the role menu instead of the page. */
+  const keepFocus = useKeepFocus(busy)
   return (
     // The separator sits inside the list item: a list holds list items only.
     <div role="listitem">
@@ -184,8 +188,16 @@ function MemberRow({
             <Badge variant="secondary">{strings[ROLE_KEYS[member.role]]}</Badge>
           ) : (
             <>
-              <Select disabled={busy} onValueChange={(value) => isRole(value) && onChangeRole(value)} value={role}>
-                <SelectTrigger aria-describedby={emailId} aria-label={fill(strings.teamRoleOf, { name })} className="w-36" size="sm">
+              <Select
+                disabled={busy}
+                onValueChange={(value) => {
+                  if (!isRole(value)) return
+                  keepFocus(roleRef.current)
+                  onChangeRole(value)
+                }}
+                value={role}
+              >
+                <SelectTrigger aria-describedby={emailId} aria-label={fill(strings.teamRoleOf, { name })} className="w-36" ref={roleRef} size="sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

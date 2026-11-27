@@ -65,7 +65,8 @@ export function StatusControls({
   busy: boolean
   /** The contact's name as the screen shows it. */
   name: string
-  onChange: (status: ContactStatus) => void
+  /** `focusTarget`: where the focus goes back once the write is done, when the control that started it is gone (the menu's item). */
+  onChange: (status: ContactStatus, focusTarget?: HTMLElement | null) => void
   status: ContactStatus
   strings: PanelStrings
 }): JSX.Element {
@@ -122,7 +123,8 @@ export function StatusControls({
           <DropdownMenuRadioGroup
             onValueChange={(value) => {
               const chosen = CONTACT_STATUSES.find((s) => s === value)
-              if (chosen && chosen !== status) onChange(chosen)
+              // The item goes away with the menu, and the trigger is disabled while the write runs: focus returns to the trigger.
+              if (chosen && chosen !== status) onChange(chosen, menuRef.current)
             }}
             value={status}
           >

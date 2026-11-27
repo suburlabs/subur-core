@@ -87,8 +87,8 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
     detailRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
   }, [selectedId])
 
-  async function changeStatus(id: number, status: ContactStatus) {
-    keepFocus()
+  async function changeStatus(id: number, status: ContactStatus, focusTarget?: HTMLElement | null) {
+    keepFocus(focusTarget)
     setBusyId(id)
     setListError(null)
     try {
@@ -221,7 +221,7 @@ export function ContactsScreen({ actions: given, data, locale, now, onChanged: g
                         format={format}
                         href={hrefWith({ id: row.id })}
                         key={row.id}
-                        onChangeStatus={(status) => void changeStatus(row.id, status)}
+                        onChangeStatus={(status, focusTarget) => void changeStatus(row.id, status, focusTarget)}
                         onOpen={follow({ id: row.id })}
                         row={row}
                         selected={row.id === selectedId}
@@ -300,7 +300,7 @@ function ContactListRow({
   first: boolean
   format: ContactFormat
   href: string
-  onChangeStatus: (status: ContactStatus) => void
+  onChangeStatus: (status: ContactStatus, focusTarget?: HTMLElement | null) => void
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void
   row: ContactRow
   selected: boolean
