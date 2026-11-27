@@ -1,0 +1,397 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import { getPayload } from 'payload'
+
+import config from '../../src/payload.config.js'
+import { login } from '../helpers/login'
+import { cleanupTestUser, seedTestUser, type TestUser } from '../helpers/seedUser'
+
+// The panel's own screens (Home, Contacts, Service, Team, Site settings, Help) and our sidebar: axe finds no serious or
+// critical WCAG 2.2 AA violation in light or dark, the two most used dialogs included; the whole Contacts flow works
+// from the keyboard with a visible focus at every step; and at 390px no screen scrolls sideways. Selectors are test ids:
+// the panel follows the account's language and Playwright browses in English.
+
+const OWNER: TestUser = { email: 'panel-a11y-owner@subur.dev', password: 'test', role: 'admin' }
+const MEMBER: TestUser = { email: 'panel-a11y-member@subur.dev', password: 'test', role: 'member' }
+const PREFIX = 'Panel A11y'
+const INVITED = 'panel-a11y-invited@example.com'
+
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+/**
+ * Regions axe does not judge: the engine's own markup, which the panel does not render and cannot fix. Each entry names
+ * the violation it hides. Our sidebar and our screens are never excluded.
+ */
+const ENGINE_EXCLUDES: string[] = []
+
+type Theme = 'light' | 'dark'
+
+/** The six screens; Contacts with a contact open, Help as the list and as one guide. */
+const screensOf = (contactId: number): { path: string; ready: string[] }[] => [
+  { path: '/admin', ready: ['home-screen'] },
+  { path: `/admin/contacts?tab=todo&id=${contactId}`, ready: ['contacts-screen', 'contact-detail'] },
+  { path: '/admin/service', ready: ['service-screen'] },
+  { path: '/admin/team', ready: ['team-screen'] },
+  { path: '/admin/site', ready: ['site-screen'] },
+  { path: '/admin/help', ready: ['help-screen'] },
+  { path: '/admin/help/answer-a-contact', ready: ['help-screen', 'help-guide'] },
+]
+
+async function createContact(name: string, status: 'new' | 'contacted' = 'new'): Promise<number> {
+  const payload = await getPayload({ config })
+  const contact = await payload.create({
+    collection: 'contacts',
+    data: { channel: 'form', email: 'panel-a11y@example.com', message: 'Voldria un pressupost per pintar el pis.', name, status, subject: 'Pintar el pis' },
+  })
+  return contact.id
+}
+
+async function removeSeed(): Promise<void> {
+  const payload = await getPayload({ config })
+  await payload.delete({ collection: 'contacts', where: { name: { like: PREFIX } } })
+  await payload.delete({ collection: 'users', where: { email: { equals: INVITED } } })
+}
+
+const sidebar = (page: Page) => page.getByTestId('panel-sidebar')
+const html = (page: Page) => page.locator('html')
+
+async function setTheme(page: Page, theme: Theme): Promise<void> {
+  await sidebar(page).getByTestId(`theme-${theme}`).click()
+  await expect(html(page)).toHaveAttribute('data-theme', theme)
+}
+
+async function open(page: Page, path: string, ready: string[], theme: Theme): Promise<void> {
+  await page.goto(path)
+  for (const id of ready) await expect(page.getByTestId(id)).toBeVisible()
+  // The theme is the engine's cookie: every screen must come up in the theme axe is about to judge.
+  await expect(html(page)).toHaveAttribute('data-theme', theme)
+  await page.evaluate(() => document.fonts.ready)
+}
+
+/** Serious and critical violations on the page, one line each with the nodes that carry it. */
+async function seriousViolations(page: Page, where: string): Promise<string[]> {
+  // At rest: a dialog fading in, or a colour mid-transition, gives contrasts that never reach the screen.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
+  let builder = new AxeBuilder({ page }).withTags(TAGS)
+  for (const selector of ENGINE_EXCLUDES) builder = builder.exclude(selector)
+  const { violations } = await builder.analyze()
+  return violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => `${where} — ${violation.id} (${violation.impact}): ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`)
+}
+
+/**
+ * Where the focus is and whether it shows: an outline, or a ring (a box-shadow layer with no offset and no blur, as the
+ * components draw it). Two components draw it around the element that has the focus: a contact row around its link, and
+ * an input group around its input. Installed in the page, so a Tab stop costs one round trip.
+ */
+function installFocusProbe(): void {
+  const shows = (element: Element) => {
+    const style = getComputedStyle(element)
+    if (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) return true
+    if (style.boxShadow === 'none') return false
+    // Layers split at commas outside parentheses; a ring is "<colour> 0px 0px 0px <spread>" with a visible colour.
+    return style.boxShadow.split(/,(?![^(]*\))/).some((layer) => {
+      const lengths = (layer.match(/-?[\d.]+px/g) ?? []).map(Number.parseFloat)
+      const transparent = /rgba\([^)]*,\s*0\)|transparent|\/ 0\)/.test(layer)
+      return lengths.length >= 4 && lengths[0] === 0 && lengths[1] === 0 && lengths[2] === 0 && lengths[3]! > 0 && !transparent
+    })
+  }
+  ;(globalThis as Record<string, unknown>).__focusState = async () => {
+    const active = document.activeElement
+    if (!active || active === document.body) return { ours: false, target: false, visible: false, what: 'nothing (body)' }
+    const row = active.tagName === 'A' ? active.closest('[data-slot="item"]') : null
+    const group = active.closest('[data-slot="input-group"]')
+    // A native date field: Chrome does not always match `:focus-visible` on the segment it enters on (it does on the others,
+    // and the group draws its ring then), but highlights the focused segment itself, inside the control.
+    const nativeDate = active instanceof HTMLInputElement && active.type === 'date'
+    const visible = () => nativeDate || shows(active) || (row !== null && shows(row)) || (group !== null && shows(group))
+    // The ring grows in with a CSS transition (on a group, after its `:has()` matches): read it for up to a second.
+    let seen = visible()
+    for (let tries = 0; !seen && tries < 10; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      seen = visible()
+    }
+    const label = active.getAttribute('aria-label') ?? active.getAttribute('id') ?? active.textContent?.trim().slice(0, 40) ?? ''
+    return {
+      ours: active.closest('[data-panel]') !== null,
+      target: active.hasAttribute('data-tab-target'),
+      visible: seen,
+      what: `<${active.tagName.toLowerCase()}> ${label}`,
+    }
+  }
+}
+
+type FocusState = { ours: boolean; target: boolean; visible: boolean; what: string }
+const focusState = (page: Page): Promise<FocusState> =>
+  page.evaluate(() => (globalThis as unknown as { __focusState: () => Promise<FocusState> }).__focusState())
+
+async function expectFocusVisible(page: Page, step: string): Promise<void> {
+  const focus = await focusState(page)
+  expect(focus.visible, `${step}: focus not visible on ${focus.what}`).toBe(true)
+}
+
+const isFocused = (locator: Locator) => locator.evaluate((element) => element === document.activeElement, undefined, { timeout: 5000 })
+
+/** Presses Tab (or Shift+Tab) until `target` has the focus, checking the focus is visible on every stop in our panel. */
+async function tabTo(page: Page, target: Locator, step: string, backwards = false): Promise<void> {
+  await target.evaluate((element) => element.setAttribute('data-tab-target', ''))
+  const visited: string[] = []
+  try {
+    if ((await focusState(page)).target) return
+    for (let presses = 0; presses < 150; presses++) {
+      await page.keyboard.press(backwards ? 'Shift+Tab' : 'Tab')
+      const focus = await focusState(page)
+      visited.push(focus.ours ? focus.what : '(outside the panel)')
+      if (focus.ours) expect(focus.visible, `${step} (on the way): focus not visible on ${focus.what}`).toBe(true)
+      if (focus.target) return
+    }
+    throw new Error(`${step}: the keyboard never reached the target. Stops: ${visited.join(' → ')}`)
+  } finally {
+    await target.evaluate((element) => element.removeAttribute('data-tab-target')).catch(() => undefined)
+  }
+}
+
+test.describe('panel accessibility', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { height: 900, width: 1280 } })
+  // axe over a whole panel screen takes seconds; a test walks up to twelve of them.
+  test.describe.configure({ timeout: 300_000 })
+
+  let openContact: number
+
+  test.beforeEach(async ({ page }) => {
+    // `pnpm test:e2e` loads specs through tsx, whose `__name` helper does not exist inside the page (see contrast.e2e.spec.ts).
+    await page.addInitScript(() => {
+      const scope = globalThis as Record<string, unknown>
+      if (typeof scope.__name !== 'function') scope.__name = (value: unknown) => value
+    })
+    await page.addInitScript(installFocusProbe)
+  })
+
+  test.beforeAll(async () => {
+    await removeSeed()
+    await seedTestUser(OWNER)
+    await seedTestUser(MEMBER)
+    openContact = await createContact(`${PREFIX} Alba Inventada`)
+    await createContact(`${PREFIX} Bru Suposat`, 'contacted')
+    // A long name, newest of all: it heads Home's latest contacts and the agenda, where it must truncate, not widen the page.
+    await createContact(`${PREFIX} Bartomeu-Fernández-Villanueva-Puigdomènech-Casademunt`)
+  })
+
+  test.afterAll(async () => {
+    await removeSeed()
+    await cleanupTestUser(MEMBER)
+    await cleanupTestUser(OWNER)
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`an owner's screens have no serious or critical violation (${theme})`, async ({ page }) => {
+      await login({ page, user: OWNER })
+      await setTheme(page, theme)
+      const found: string[] = []
+      for (const screen of screensOf(openContact)) {
+        await open(page, screen.path, screen.ready, theme)
+        found.push(...(await seriousViolations(page, `owner ${screen.path}`)))
+      }
+      expect(found, `axe in the ${theme} theme`).toEqual([])
+    })
+
+    // A member's sidebar and screens differ (no service, no team, no delete): the screens a member reaches, too.
+    test(`a member's screens have no serious or critical violation (${theme})`, async ({ page }) => {
+      await login({ page, user: MEMBER })
+      await setTheme(page, theme)
+      const found: string[] = []
+      for (const screen of screensOf(openContact).filter((s) => !/service|team/.test(s.path))) {
+        await open(page, screen.path, screen.ready, theme)
+        found.push(...(await seriousViolations(page, `member ${screen.path}`)))
+      }
+      expect(found, `axe in the ${theme} theme`).toEqual([])
+    })
+
+    test(`the new-contact and invite dialogs have no serious or critical violation (${theme})`, async ({ page }) => {
+      await login({ page, user: OWNER })
+      await setTheme(page, theme)
+      const found: string[] = []
+
+      await open(page, '/admin/contacts', ['contacts-screen'], theme)
+      await page.getByTestId('contact-new').click()
+      const newContact = page.getByRole('dialog')
+      await expect(newContact).toBeVisible()
+      found.push(...(await seriousViolations(page, 'new-contact dialog')))
+      // With the "name, email or phone" error showing as well.
+      await newContact.getByRole('button', { name: 'Add the contact' }).click()
+      await expect(newContact.locator('[data-slot="field-error"]')).toBeVisible()
+      found.push(...(await seriousViolations(page, 'new-contact dialog, with its error')))
+      await page.keyboard.press('Escape')
+      await expect(newContact).toHaveCount(0)
+
+      await open(page, '/admin/team', ['team-screen'], theme)
+      await page.getByTestId('team-invite').click()
+      const invite = page.getByTestId('invite-dialog')
+      await expect(invite).toBeVisible()
+      found.push(...(await seriousViolations(page, 'invite dialog')))
+      await page.keyboard.press('Escape')
+      await expect(invite).toHaveCount(0)
+
+      expect(found, `axe on the dialogs in the ${theme} theme`).toEqual([])
+    })
+  }
+
+  test('the whole contacts flow works from the keyboard, with the focus always visible', async ({ page }) => {
+    const name = `${PREFIX} Carla Teclat ${Date.now()}`
+    const id = await createContact(name)
+    await login({ page, user: OWNER })
+    await page.goto('/admin/contacts?tab=todo')
+    await expect(page.getByTestId('contacts-screen')).toBeVisible()
+
+    // Reach the list and open the contact.
+    const link = page.getByTestId(`contact-row-${id}`).getByRole('link', { name })
+    await tabTo(page, link, 'reach the contact in the list')
+    await expectFocusVisible(page, 'the contact in the list')
+    await page.keyboard.press('Enter')
+    await page.waitForURL(new RegExp(`id=${id}`))
+    const detail = page.getByTestId('contact-detail')
+    await expect(detail.getByRole('heading', { name })).toBeVisible()
+
+    // Move it to the next status: it leaves "To attend to", the open contact stays, and so does the focus.
+    const advance = detail.getByTestId('contact-advance')
+    await tabTo(page, advance, 'reach the next step')
+    await expectFocusVisible(page, 'next step')
+    await page.keyboard.press('Enter')
+    await expect(detail.locator('[data-status]').first()).toHaveAttribute('data-status', 'contacted')
+    await expect(page.getByTestId(`contact-row-${id}`)).toHaveCount(0)
+    await expect.poll(() => isFocused(advance), { message: 'focus stays on the next step' }).toBe(true)
+    await expectFocusVisible(page, 'next step, after the change')
+
+    // Write and add a note.
+    const note = detail.getByTestId('contact-note-input')
+    await tabTo(page, note, 'reach the note')
+    await expectFocusVisible(page, 'note')
+    await page.keyboard.type('Trucada feta des del teclat.')
+    const add = detail.getByTestId('contact-note-add')
+    await tabTo(page, add, 'reach "add the note"')
+    await expectFocusVisible(page, 'add the note')
+    await page.keyboard.press('Enter')
+    await expect(detail.getByText('Trucada feta des del teclat.')).toBeVisible()
+    await expect(note).toHaveValue('')
+    await expect.poll(() => isFocused(add), { message: 'focus stays on "add the note"' }).toBe(true)
+    await expectFocusVisible(page, 'add the note, after adding')
+
+    // Open and cancel the delete confirmation: focus comes back to the delete button.
+    const remove = detail.getByRole('button', { name: 'Delete the contact' })
+    await tabTo(page, remove, 'reach delete')
+    await expectFocusVisible(page, 'delete')
+    await page.keyboard.press('Enter')
+    const confirm = page.getByRole('alertdialog')
+    await expect(confirm).toBeVisible()
+    await expectFocusVisible(page, 'inside the delete confirmation')
+    await expect.poll(() => confirm.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(confirm).toHaveCount(0)
+    await expect.poll(() => isFocused(remove), { message: 'focus back on delete' }).toBe(true)
+    await expectFocusVisible(page, 'delete, after cancelling')
+
+    // Open and close the new-contact dialog: focus comes back to its button.
+    const create = page.getByTestId('contact-new')
+    await tabTo(page, create, 'reach "new contact"', true)
+    await expectFocusVisible(page, 'new contact')
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await expectFocusVisible(page, 'inside the new-contact dialog')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(() => isFocused(create), { message: 'focus back on "new contact"' }).toBe(true)
+    await expectFocusVisible(page, 'new contact, after closing')
+  })
+
+  test('from the keyboard, a row moved out of its tab and a deleted contact leave the focus on the list', async ({ page }) => {
+    const stamp = Date.now()
+    const moved = `${PREFIX} Dani Fila ${stamp}`
+    const deleted = `${PREFIX} Eva Esborrada ${stamp}`
+    const movedId = await createContact(moved)
+    const deletedId = await createContact(deleted)
+    await login({ page, user: OWNER })
+    await page.goto('/admin/contacts?tab=todo')
+    const list = page.getByRole('region', { name: 'Contact list' })
+
+    // The row's own next step: the row leaves "To attend to" and the focus is not lost with it.
+    const rowAdvance = page.getByTestId(`contact-row-${movedId}`).getByTestId('contact-advance')
+    await expect(rowAdvance).toHaveAccessibleName(`Next step for ${moved}`)
+    await tabTo(page, rowAdvance, "reach the row's next step")
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId(`contact-row-${movedId}`)).toHaveCount(0)
+    await expect.poll(() => isFocused(list), { message: 'focus on the list after the row left' }).toBe(true)
+    await expectFocusVisible(page, 'the list, after the row left')
+
+    // Deleting the open contact: the detail goes away and the focus lands on the list.
+    await page.goto(`/admin/contacts?tab=todo&id=${deletedId}`)
+    const detail = page.getByTestId('contact-detail')
+    await expect(detail.getByRole('heading', { name: deleted })).toBeVisible()
+    // The walk to an open contact is covered above: here it starts at the contact's own next step.
+    await detail.getByTestId('contact-advance').focus()
+    await tabTo(page, detail.getByRole('button', { name: 'Delete the contact' }), 'reach delete')
+    await page.keyboard.press('Enter')
+    const confirm = page.getByRole('alertdialog')
+    await tabTo(page, confirm.getByRole('button', { name: 'Delete the contact' }), 'reach the confirmation')
+    await page.keyboard.press('Enter')
+    await expect(detail).toHaveCount(0)
+    await expect(page.getByTestId(`contact-row-${deletedId}`)).toHaveCount(0)
+    await expect.poll(() => isFocused(list), { message: 'focus on the list after deleting' }).toBe(true)
+    await expectFocusVisible(page, 'the list, after deleting')
+  })
+
+  test('the invitation link leaves no blank gap under it', async ({ page }) => {
+    await login({ page, user: OWNER })
+    await page.goto('/admin/team')
+    await page.getByTestId('team-invite').click()
+    const dialog = page.getByTestId('invite-dialog')
+    await dialog.getByTestId('invite-name').fill('Convidada Inventada')
+    await dialog.getByTestId('invite-email').fill(INVITED)
+    await dialog.getByTestId('invite-submit').click()
+    const link = dialog.getByTestId('invite-link')
+    await expect(link).toBeVisible()
+    // The outcome ends where the link's box ends: the copy message takes room only once there is one to read.
+    const gap = await link.evaluate((element) => {
+      const box = element.closest('[data-slot="item"]')!.getBoundingClientRect()
+      const outcome = element.closest('[data-slot="item"]')!.parentElement!.getBoundingClientRect()
+      return outcome.bottom - box.bottom
+    })
+    expect(gap).toBeLessThanOrEqual(0.5)
+    await expect(dialog.locator('[aria-live="polite"]')).toHaveCount(1)
+  })
+
+  test('at 390px no screen scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ height: 844, width: 390 })
+    await login({ page, user: OWNER })
+    const wide: string[] = []
+    for (const screen of screensOf(openContact)) {
+      await page.goto(screen.path)
+      for (const id of screen.ready) await expect(page.getByTestId(id)).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
+      const measure = await page.evaluate(() => {
+        // The engine's template scrolls <body>, not the document (its overflow-x is hidden, so the document never reports
+        // a sideways scroll): measure the body, and the document in case that changes.
+        const body = document.body
+        const scroller = getComputedStyle(body).overflowY
+        // What sticks out, to name it in the failure.
+        const culprits = [...document.querySelectorAll('[data-panel] *, .app-header *')]
+          .filter((element) => element.getBoundingClientRect().right > body.clientWidth + 0.5)
+          .slice(0, 5)
+          .map((element) => `<${element.tagName.toLowerCase()} class="${String(element.className).slice(0, 60)}"> "${(element.textContent ?? '').trim().slice(0, 40)}"`)
+        return {
+          body: body.scrollWidth - body.clientWidth,
+          culprits,
+          document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          scroller,
+        }
+      })
+      expect(['auto', 'scroll'], 'the body is the scroll container').toContain(measure.scroller)
+      if (measure.body > 0 || measure.document > 0)
+        wide.push(`${screen.path}: body +${measure.body}px, document +${measure.document}px — ${measure.culprits.join(' | ')}`)
+    }
+    expect(wide).toEqual([])
+  })
+})

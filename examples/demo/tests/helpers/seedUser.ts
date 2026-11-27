@@ -4,7 +4,7 @@ import config from '../../src/payload.config.js'
 export interface TestUser {
   email: string
   password: string
-  role: 'admin' | 'superadmin'
+  role: 'admin' | 'member' | 'superadmin'
 }
 
 /** Usuari de Subur: veu tot el panell. */
@@ -19,6 +19,13 @@ export const testClientUser: TestUser = {
   email: 'cliente@subur.dev',
   password: 'test',
   role: 'admin',
+}
+
+/** A member of the client's team: no service, no team, and cannot delete contacts. */
+export const testMemberUser: TestUser = {
+  email: 'membre@subur.dev',
+  password: 'test',
+  role: 'member',
 }
 
 /**

@@ -42,8 +42,10 @@ test.describe('Admin Panel', () => {
   test('can navigate to dashboard', async () => {
     await page.goto('/admin')
     await expect(page).toHaveURL('/admin')
-    const dashboardArtifact = page.locator('span[title="Dashboard"]').first()
-    await expect(dashboardArtifact).toBeVisible()
+    // The dashboard is the panel's Home now, framed by our sidebar.
+    await expect(page.getByTestId('home-screen')).toBeVisible()
+    // The Home item of the sidebar's navigation (the logo above it links to /admin too).
+    await expect(page.getByTestId('panel-sidebar').locator('nav a[href="/admin"]')).toHaveAttribute('aria-current', 'page')
   })
 
   test('can navigate to list view', async () => {

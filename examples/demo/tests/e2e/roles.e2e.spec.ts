@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -7,14 +7,26 @@ import { cleanupTestUser, seedTestUser, type TestUser } from '../helpers/seedUse
 
 const superUser: TestUser = { email: 'roles-super@subur.dev', password: 'test', role: 'superadmin' }
 const clientUser: TestUser = { email: 'roles-client@subur.dev', password: 'test', role: 'admin' }
+const memberUser: TestUser = { email: 'roles-member@subur.dev', password: 'test', role: 'member' }
+
+/** Users a test creates over HTTP: removed before and after, whatever the outcome. */
+const created = ['planf-intruso@subur.dev', 'planf-alta-owner@subur.dev', 'planf-alta-member@subur.dev']
+const removeCreated = async () => {
+  const payload = await getPayload({ config })
+  await payload.delete({ collection: 'users', where: { email: { in: created } } })
+}
 
 test.describe('panel según el rol', () => {
   test.beforeAll(async () => {
+    await removeCreated()
     await seedTestUser(superUser)
     await seedTestUser(clientUser)
+    await seedTestUser(memberUser)
   })
 
   test.afterAll(async () => {
+    await removeCreated()
+    await cleanupTestUser(memberUser)
     await cleanupTestUser(clientUser)
     await cleanupTestUser(superUser)
   })
@@ -34,10 +46,40 @@ test.describe('panel según el rol', () => {
 
     await page.goto('/admin/collections/users')
     await expect(page.locator('table')).toHaveCount(0)
+  })
 
-    const response = await page.request.get('/api/users')
+  test('an owner reads the owners and the members, never a superadmin', async ({ page }) => {
+    await login({ page, user: clientUser })
+
+    const response = await page.request.get('/api/users?limit=100')
+    expect(response.status()).toBe(200)
+    const body = (await response.json()) as { docs: { email: string; role: string }[] }
+    const emails = body.docs.map((doc) => doc.email)
+    expect(emails).toContain(clientUser.email)
+    expect(emails).toContain(memberUser.email)
+    expect(emails).not.toContain(superUser.email)
+    expect(body.docs.map((doc) => doc.role).filter((role) => role === 'superadmin')).toEqual([])
+
+    // Asking for the superadmin by email, or by id, finds nothing: the account does not show it exists.
+    const byEmail = await page.request.get(`/api/users?where[email][equals]=${encodeURIComponent(superUser.email)}`)
+    expect(((await byEmail.json()) as { totalDocs: number }).totalDocs).toBe(0)
+    const payload = await getPayload({ config })
+    const { docs } = await payload.find({ collection: 'users', where: { email: { equals: superUser.email } } })
+    const superId = docs[0]!.id
+    expect((await page.request.get(`/api/users/${superId}`)).status()).toBe(404)
+
+    // Nor can the owner touch it: no update, no delete, no demotion.
+    expect((await page.request.patch(`/api/users/${superId}`, { data: { name: 'x' } })).ok()).toBe(false)
+    expect((await page.request.delete(`/api/users/${superId}`)).ok()).toBe(false)
+    const after = await payload.findByID({ collection: 'users', id: superId })
+    expect([after.name, after.role]).toEqual([superUser.email, 'superadmin'])
+  })
+
+  test('a member reads only themself', async ({ page }) => {
+    await login({ page, user: memberUser })
+    const response = await page.request.get('/api/users?limit=100')
     const body = (await response.json()) as { docs: { email: string }[] }
-    expect(body.docs.map((doc) => doc.email)).toEqual([clientUser.email])
+    expect(body.docs.map((doc) => doc.email)).toEqual([memberUser.email])
   })
 
   test('el administrador del cliente puede editar su cuenta, pero no su rol', async ({ page }) => {
@@ -59,40 +101,83 @@ test.describe('panel según el rol', () => {
     await expect(page.locator('#field-plan')).toBeVisible()
   })
 
-  test('el panel de inicio enseña los idiomas contratados', async ({ page }) => {
-    await login({ page, user: clientUser })
-    const card = page.getByTestId('dashboard-locales')
-    await expect(card.locator('li[data-active="true"]')).toHaveCount(3)
-    await expect(card.getByRole('link')).toHaveCount(0)
+  test('an owner sees the contracted languages on the service screen and in the home service block', async ({ page }) => {
+    const payload = await getPayload({ config })
+    const { activeLocales } = (await payload.findGlobal({ slug: 'subscription' })) as { activeLocales: string[] }
+    expect(activeLocales.length).toBeGreaterThan(0)
 
-    // El `lang` va en el nombre nativo del idioma, no en toda la fila: la
-    // fila también contiene el estado en el idioma de admin del usuario.
-    await expect(card.locator('li[lang]')).toHaveCount(0)
-    await expect(card.locator('li strong[lang]')).toHaveCount(3)
+    await login({ page, user: clientUser })
+    for (const [path, block] of [
+      ['/admin/service', page.getByTestId('service-languages')],
+      ['/admin', page.getByTestId('home-service').getByTestId('home-languages')],
+    ] as const) {
+      await page.goto(path)
+      await expect(block).toBeVisible()
+      // Exactly the contracted languages, none of them a link. The `lang` goes on each language's native name, not on
+      // the whole row: the row also holds text in the user's admin language.
+      await expect(block.locator('[lang]')).toHaveCount(activeLocales.length)
+      expect(await block.locator('[lang]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('lang')))).toEqual(activeLocales)
+      await expect(block.getByRole('link')).toHaveCount(0)
+      await expect(block).not.toHaveAttribute('lang')
+    }
   })
 
-  test('el alta de usuarios por HTTP está cerrada', async ({ page, request }) => {
-    const intruder = 'planf-intruso@subur.dev'
+  test('a member sees no service, neither on its own screen nor on the home', async ({ page }) => {
+    await login({ page, user: memberUser })
+    await expect(page.getByTestId('home-service')).toHaveCount(0)
+    await page.goto('/admin/service')
+    await page.waitForURL(/\/admin$/)
+  })
 
-    // La ruta «primer usuario» del motor ya no existe: la tapa la de la colección.
+  test('creating users over HTTP: closed to anonymous callers and members, an owner creates owners and members only', async ({
+    page,
+    request,
+  }) => {
+    const intruder = 'planf-intruso@subur.dev'
+    const payload = await getPayload({ config })
+    const count = async (email: string) => (await payload.count({ collection: 'users', where: { email: { equals: email } } })).totalDocs
+
+    // The engine's "first user" route no longer exists: the collection's own route covers it.
     const firstRegister = await request.post('/api/users/first-register', {
       data: { email: intruder, password: 'una-contrasena-larga-1', role: 'superadmin' },
     })
     expect(firstRegister.status()).toBe(404)
-
-    // Y el alta normal por HTTP, autenticado como el administrador del cliente.
-    await login({ page, user: clientUser })
-    const asClient = await page.request.post('/api/users', {
+    // Nor does an anonymous create go through.
+    const anonymous = await request.post('/api/users', {
       data: { email: intruder, name: 'x', password: 'una-contrasena-larga-1', role: 'admin' },
     })
-    expect(asClient.status()).toBe(403)
+    expect(anonymous.status()).toBe(403)
+    expect(await count(intruder)).toBe(0)
 
-    const payload = await getPayload({ config })
-    const { totalDocs } = await payload.count({
-      collection: 'users',
-      where: { email: { equals: intruder } },
+    // A member creates nobody.
+    await login({ page, user: memberUser })
+    const asMember = await page.request.post('/api/users', {
+      data: { email: intruder, name: 'x', password: 'una-contrasena-larga-1', role: 'member' },
     })
-    expect(totalDocs).toBe(0)
+    expect(asMember.status()).toBe(403)
+    expect(await count(intruder)).toBe(0)
+
+    // An owner never creates a superadmin…
+    await page.context().clearCookies()
+    await login({ page, user: clientUser })
+    const superByOwner = await page.request.post('/api/users', {
+      data: { email: intruder, name: 'x', password: 'una-contrasena-larga-1', role: 'superadmin' },
+    })
+    expect(superByOwner.status()).toBe(403)
+    expect(await count(intruder)).toBe(0)
+
+    // …but does create owners and members, with the role asked for.
+    for (const [email, role] of [
+      ['planf-alta-owner@subur.dev', 'admin'],
+      ['planf-alta-member@subur.dev', 'member'],
+    ] as const) {
+      const response = await page.request.post('/api/users', {
+        data: { email, name: 'Alta', password: 'una-contrasena-larga-1', role },
+      })
+      expect(response.status()).toBe(201)
+      const { docs } = await payload.find({ collection: 'users', where: { email: { equals: email } } })
+      expect(docs.map((doc) => doc.role)).toEqual([role])
+    }
   })
 
   test('el superadministrador crea el usuario del cliente desde el panel', async ({ page }) => {
@@ -117,10 +202,16 @@ test.describe('panel según el rol', () => {
     }
   })
 
-  test('el superadministrador tiene el enlace a la suscripción', async ({ page }) => {
+  test('only the superadmin has the subscription link, in the sidebar\'s operator group', async ({ page }) => {
+    const link = (scope: Page) => scope.getByTestId('panel-sidebar').locator('a[href="/admin/globals/subscription"]')
     await login({ page, user: superUser })
-    await expect(
-      page.getByTestId('dashboard-locales').locator('a[href="/admin/globals/subscription"]'),
-    ).toBeVisible()
+    await expect(link(page)).toBeVisible()
+
+    for (const user of [clientUser, memberUser]) {
+      await page.context().clearCookies()
+      await login({ page, user })
+      await expect(page.getByTestId('panel-sidebar')).toBeVisible()
+      await expect(link(page)).toHaveCount(0)
+    }
   })
 })
