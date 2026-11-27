@@ -20,7 +20,7 @@ La CLI crea el repositori d'un client amb la versió del nucli que porta, l'inst
 
 ## `subur sync`
 
-Corre a `predev`, a `prebuild` (i, per tant, al build de la imatge) i a `preseed`. Escriu una llista tancada de fitxers propietat del nucli tal com són a `templates/generated/` del paquet: els fitxers de ruta de `src/app/` (el web públic, el panell i l'API), `src/app/(frontend)/globals.css`, `src/app/(subur)/panel.css` (l'hoja d'estils del panell, que el `layout.tsx` generat del panell importa i que importa `@suburlabs/core/css/panel.css`), `src/proxy.ts` i `src/site/seed/run.ts`; després, el motor hi genera el mapa d'imports del panell, `src/app/(subur)/admin/importMap.js`. Només reescriu el que ha canviat, i de manera atòmica; no necessita base de dades ni secrets. Aquests fitxers són al `.gitignore` i al `.dockerignore` de la plantilla (amb els claudàtors escapats) i **no s'editen**: el `sync` següent desfà qualsevol canvi. Un client pot afegir rutes pròpies fora de la llista.
+Corre a `predev`, a `prebuild` (i, per tant, al build de la imatge) i a `preseed`. Escriu una llista tancada de fitxers propietat del nucli tal com són a `templates/generated/` del paquet: els fitxers de ruta de `src/app/` (el web públic, el panell i l'API), `src/app/(frontend)/globals.css`, `src/app/(subur)/panel.css` (el full d'estils del panell: el `layout.tsx` generat del panell l'importa, i ell importa `@suburlabs/core/css/panel.css`), `src/proxy.ts` i `src/site/seed/run.ts`; després, el motor hi genera el mapa d'imports del panell, `src/app/(subur)/admin/importMap.js`. Només reescriu el que ha canviat, i de manera atòmica; no necessita base de dades ni secrets. Aquests fitxers són al `.gitignore` i al `.dockerignore` de la plantilla (amb els claudàtors escapats) i **no s'editen**: el `sync` següent desfà qualsevol canvi. Un client pot afegir rutes pròpies fora de la llista.
 
 ## `subur check`
 
@@ -55,17 +55,23 @@ Rols: `admin` és el propietari de la web i gestiona l'equip; `member` és un me
 
 Les pantalles **no importen mai el motor**: tot el que el panell en fa servir (claus de configuració, importacions d'execució, variables i classes CSS) és a `src/panel/engine/surface.ts`, i `tests/int/engineSurface.int.spec.ts` falla quan una actualització del motor en treu alguna cosa. Qualsevol cosa nova que el panell prengui del motor s'hi afegeix en el mateix canvi.
 
+### Fulls d'estils, fonts i exports
+
+`@suburlabs/core/css/panel.css` és un punt d'entrada públic del paquet (subcamí d'`exports`): és el full d'estils del panell (Tailwind sense el seu *reset*), i el client només l'arriba a veure a través del fitxer generat `src/app/(subur)/panel.css`. Retirar-lo seria un salt trencador. Les tipografies del panell són fitxers locals, que es serveixen per la ruta d'assets del nucli sota `/_subur/fonts/`.
+
 ### Registre de seccions
 
 `src/panel/sections.ts` (`BASE_SECTIONS`) és la llista de seccions de la barra lateral. Cada secció declara el seu `id`, l'`href`, el grup, la icona i el text, els `roles` que la veuen i, si cal, el `module` que la governa i `whenMissing`: `hidden` (per defecte) la treu quan el mòdul no és actiu, `locked` la mostra bloquejada. `resolveSections` en fa la llista per rol i pels mòduls de la subscripció de la web. Una secció d'un mòdul es declara amb el mòdul: la mateixa entrada porta el `module`, i el mateix canvi activa per mòdul les seves col·leccions i endpoints, de manera que una web sense el mòdul no en necessita les credencials.
 
 ### Afegir un component de shadcn
 
-`components.json` (a `packages/core/`) apunta els components a `src/panel/ui/`. No es fa servir `shadcn add` a seques: escriuria la ruta i les importacions del propi shadcn i podria sobreescriure fitxers que ja hi són. Es porta el codi oficial, sense tocar-ne l'interior, amb la CLI en mode vista i només se'n reescriuen les importacions (`cn` des de `../../utilities/ui.js`, els germans com `./x.js`):
+`components.json` (a `packages/core/`) apunta els components a `src/panel/ui/`. No es fa servir `shadcn add` a seques: intentaria instal·lar una dependència que no existeix (un paquet `cn`) i escriuria al full d'estils del panell les variables de color i els tokens globals de shadcn, que ja tenim definits. Per això es porta només el codi oficial del component:
 
 ```sh
-pnpm dlx shadcn@latest add <nom> --view src/panel/ui/<nom>.tsx
+pnpm dlx shadcn@latest add <nom> --view
 ```
+
+`--view` no escriu cap fitxer: imprimeix el codi oficial del component (l'argument opcional, `--view <fitxer>`, tria quin dels fitxers del component es mostra; no és una destinació). Aquest codi es desa a `src/panel/ui/<nom>.tsx` sense tocar-ne l'interior; només es reescriuen les línies d'importació a la convenció d'aquest paquet (`cn` des de `../../utilities/ui.js`, els germans com `./x.js`). Si el component en necessita d'altres (per exemple, `field` necessita `label` i `separator`), es porten igual.
 
 `add <nom> --diff` ha de mostrar només aquestes línies d'importació com a diferència. Els components que usen estat o gestors porten la directiva `'use client'` pròpia de shadcn; `tests/int/useClient.int.spec.ts` fixa quants mòduls de `src` la porten, i s'hi actualitza el recompte.
 
