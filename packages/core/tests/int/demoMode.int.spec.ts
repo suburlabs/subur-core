@@ -394,6 +394,37 @@ describe('demo mode: the public form', () => {
   })
 })
 
+describe('demo mode: versions', () => {
+  it('a visitor lists and reads the versions of a page, over REST and as the admin reads them, but cannot restore one', async () => {
+    const page = await makePage()
+    await payload.update({ collection: 'pages', data: { title: 'Second' }, draft: true, id: page.id })
+
+    const listed = await api(`/pages/versions?where[parent][equals]=${page.id}`, { as: owner })
+    expect(listed.status).toBe(200)
+    const { docs } = (await listed.json()) as { docs: { id: number | string; version: { title?: string } }[] }
+    expect(docs.length).toBeGreaterThanOrEqual(2)
+    const one = await api(`/pages/versions/${docs[0]!.id}`, { as: member })
+    expect(one.status).toBe(200)
+    expect(((await one.json()) as { id: unknown }).id).toBe(docs[0]!.id)
+
+    // The admin's versions view reads them through the local API for the user, under access control.
+    const asOwner = { overrideAccess: false, user: asUser(owner) } as const
+    const viaLocal = await payload.findVersions({ collection: 'pages', where: { parent: { equals: page.id } }, ...asOwner })
+    expect(viaLocal.docs.length).toBe(docs.length)
+    expect((await payload.findVersionByID({ collection: 'pages', id: String(docs[0]!.id), ...asOwner })).id).toBe(docs[0]!.id)
+
+    await expectBlocked(await api(`/pages/versions/${docs.at(-1)!.id}`, { as: owner, method: 'POST' }), 'restore')
+    const restoreError = await rejection(payload.restoreVersion({ collection: 'pages', id: String(docs.at(-1)!.id), ...asOwner }))
+    expect(DEMO_MESSAGES).toContain(restoreError.message)
+    expect((await payload.findByID({ collection: 'pages', depth: 0, draft: true, id: page.id })).title).toBe('Second')
+  })
+
+  it('no global keeps versions here, so there are no global versions to read', async () => {
+    const config = await demoConfig
+    expect(config.globals.filter((global) => global.versions).map((global) => global.slug)).toEqual([])
+  })
+})
+
 describe('demo mode: who is not restricted', () => {
   it('a superadmin and the local API are not restricted', async () => {
     const contact = await makeContact()
