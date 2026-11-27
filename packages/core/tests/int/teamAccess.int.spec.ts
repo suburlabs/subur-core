@@ -2,9 +2,10 @@
 // Signing in issues a JWT: under jsdom the token library rejects the claims object ("payload must be an instance of
 // Object"), because jsdom's globals come from another realm.
 import config from '../fixtures/app/src/payload.config.js'
-import { APIError, Forbidden, getPayload, handleEndpoints, type Payload } from 'payload'
+import { APIError, createLocalReq, docAccessOperation, type FieldAccess, Forbidden, getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { canCreateRole, canUpdateRole } from '../../src/collections/Users/access.js'
 import { panelStrings } from '../../src/panel/i18n/strings.js'
 import type { User } from '../../src/types/subur-types.js'
 
@@ -510,5 +511,83 @@ describe('team rules over HTTP', () => {
     const byMember = await graphql(createUser('member'), await tokenOf(member))
     expect(byMember.data?.createUser ?? null).toBeNull()
     expect(byMember.errors?.map((error) => error.extensions?.statusCode)).toEqual([403])
+  })
+})
+
+describe('the role field access, per operation', () => {
+  const user = (role: Role, id: number) => ({ collection: 'users' as const, id, role }) as unknown as User
+  const call = (access: FieldAccess, actor: User, target: { doc?: number; id?: number }) =>
+    access({ ...(target.id === undefined ? {} : { id: target.id }), ...(target.doc === undefined ? {} : { doc: { id: target.doc } }), req: { user: actor } } as never)
+  // No id, the actor's own id, someone else's id; and the shape of the engine's document permissions: no `id`, the
+  // document in `doc` (getEntityPermissions does not pass `id` on to the field access functions).
+  const targets = { noId: {}, ownId: { id: 1 }, otherId: { id: 2 }, ownDoc: { doc: 1 }, otherDoc: { doc: 2 } }
+  const expected: Record<'create' | 'update', Record<Role, Record<keyof typeof targets, boolean>>> = {
+    create: {
+      superadmin: { noId: true, ownId: true, otherId: true, ownDoc: true, otherDoc: true },
+      admin: { noId: true, ownId: true, otherId: true, ownDoc: true, otherDoc: true },
+      member: { noId: false, ownId: false, otherId: false, ownDoc: false, otherDoc: false },
+    },
+    update: {
+      superadmin: { noId: true, ownId: true, otherId: true, ownDoc: true, otherDoc: true },
+      admin: { noId: false, ownId: false, otherId: true, ownDoc: false, otherDoc: true },
+      member: { noId: false, ownId: false, otherId: false, ownDoc: false, otherDoc: false },
+    },
+  }
+  const functions = { create: canCreateRole, update: canUpdateRole }
+
+  for (const operation of ['create', 'update'] as const) {
+    for (const role of ['superadmin', 'admin', 'member'] as const) {
+      it(`${operation} by ${role}`, () => {
+        const got = Object.fromEntries(Object.entries(targets).map(([name, target]) => [name, call(functions[operation], user(role, 1), target)]))
+        expect(got).toEqual(expected[operation][role])
+      })
+    }
+  }
+
+  it('without a user, nobody sets a role', () => {
+    for (const access of [canCreateRole, canUpdateRole]) expect(access({ id: 2, req: { user: null } } as never)).toBe(false)
+  })
+})
+
+describe('the role field in the document permissions the admin UI gets', () => {
+  let owner: User
+  let member: User
+  let superadmin: User
+
+  beforeAll(async () => {
+    owner = await make('admin', 'perm-owner')
+    member = await make('member', 'perm-member')
+    superadmin = await make('superadmin', 'perm-super')
+  })
+
+  /**
+   * The engine's own computation, as the account view and the document view make it (getDocumentPermissions in the
+   * engine's Next package, not exported): `docAccessOperation` with the document id and the document as `data`.
+   */
+  const fieldsFor = async (actor: User, target: User) => {
+    const req = await createLocalReq({ user: asUser(actor) }, payload)
+    const data = await payload.findByID({ collection: 'users', depth: 0, id: target.id })
+    const permissions = await docAccessOperation({ collection: payload.collections.users, data: { ...data, _status: 'draft' }, id: target.id, req })
+    return permissions.fields as Record<string, { update?: boolean } | true>
+  }
+  const updatable = (field: { update?: boolean } | true | undefined) => field === true || field?.update === true
+
+  it('an owner\'s own account: the role is not updatable, the email is', async () => {
+    const fields = await fieldsFor(owner, owner)
+    expect(updatable(fields.role)).toBe(false)
+    expect(updatable(fields.email)).toBe(true)
+  })
+
+  it('another team member\'s document, for an owner: the role is updatable', async () => {
+    expect(updatable((await fieldsFor(owner, member)).role)).toBe(true)
+  })
+
+  it('a member\'s own account: the role is not updatable', async () => {
+    expect(updatable((await fieldsFor(member, member)).role)).toBe(false)
+  })
+
+  it('a superadmin: the role is updatable on its own account and on anyone else\'s', async () => {
+    expect(updatable((await fieldsFor(superadmin, superadmin)).role)).toBe(true)
+    expect(updatable((await fieldsFor(superadmin, owner)).role)).toBe(true)
   })
 })

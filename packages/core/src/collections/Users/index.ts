@@ -4,7 +4,7 @@ import { authenticated } from '../../access/authenticated.js'
 import { isOwnerOrSuperAdmin } from '../../access/roles.js'
 import { adminLabel } from '../../i18n/adminLabel.js'
 
-import { canSetRole, manageUsers, readOrUpdateUsers } from './access.js'
+import { canCreateRole, canUpdateRole, manageUsers, readOrUpdateUsers } from './access.js'
 import { inviteEndpoint, resendInviteEndpoint } from './endpoints/invite.js'
 import { guardTeamChanges } from './hooks/guardTeamChanges.js'
 import { protectLastOwnerOnChange, protectLastOwnerOnDelete } from './hooks/protectLastOwner.js'
@@ -58,7 +58,7 @@ export const Users: CollectionConfig = {
     {
       name: 'role',
       type: 'select',
-      access: { create: canSetRole, update: canSetRole },
+      access: { create: canCreateRole, update: canUpdateRole },
       defaultValue: 'admin',
       label: adminLabel({ ca: 'Rol', en: 'Role', es: 'Rol' }),
       options: [
