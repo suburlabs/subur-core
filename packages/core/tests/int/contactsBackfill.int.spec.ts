@@ -1,12 +1,14 @@
 // @vitest-environment node
 import config from '../fixtures/app/src/payload.config.js'
-import { getPayload, type Payload } from 'payload'
+import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { paragraph, richText } from '../../src/seed/helpers.js'
 import { backfillContacts } from '../../src/collections/Contacts/backfill.js'
 import { contactFromSubmission, formFieldsOf } from '../../src/collections/Contacts/fromSubmission.js'
-import type { Contact, Form, FormSubmission } from '../../src/types/subur-types.js'
+import { getContactsData } from '../../src/panel/data/contacts.js'
+import { panelUserOf } from '../../src/panel/views/context.js'
+import type { Contact, Form, FormSubmission, User } from '../../src/types/subur-types.js'
 
 const PREFIX = 't5-backfill-'
 
@@ -60,6 +62,8 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  await payload.delete({ collection: 'users', where: { email: { like: PREFIX } } })
+  await payload.delete({ collection: 'contacts', where: { name: { like: PREFIX } } })
   const { docs } = await payload.find({
     collection: 'form-submissions',
     depth: 0,
@@ -199,5 +203,71 @@ describe('backfillContacts', () => {
       phone: '600 000 000',
     })
     expect(expected[3]?.message).toBe('poblacio: Vila Exemple')
+  })
+})
+
+describe('the imported history line', () => {
+  let owner: User
+  const PASSWORD = 'backfill-password'
+
+  /** The open contact's history as the panel reads it for an owner. */
+  const historyOf = async (id: number) => {
+    const user = panelUserOf({ ...owner, collection: 'users' })
+    const data = await getContactsData({ now: new Date(), payload, user }, { page: 1, query: '', selectedId: id, tab: 'all' })
+    return data.selected?.history ?? []
+  }
+
+  beforeAll(async () => {
+    owner = await payload.create({
+      collection: 'users',
+      data: { email: `${PREFIX}owner@subur.dev`, name: 'Olga Prova', password: PASSWORD, role: 'admin' },
+    })
+  })
+
+  it('marks the first line of a back-filled contact as imported, and nothing else', async () => {
+    const form = await makeForm([{ blockType: 'text', label: 'Nombre', name: 'nombre' }])
+    const submission = await orphan(form, [{ field: 'nombre', value: `${PREFIX}imported` }])
+    await backfillContacts(db(), defaultLocale)
+    const [contact] = await contactsOf([submission])
+    await payload.update({ collection: 'contacts', data: { status: 'quoted' }, id: contact!.id, overrideAccess: false, user: { ...owner, collection: 'users' } })
+
+    const history = await historyOf(contact!.id)
+    expect(history.map((line) => [line.from, line.to, line.imported ?? false])).toEqual([
+      [null, 'contacted', true],
+      ['contacted', 'quoted', false],
+    ])
+  })
+
+  it('does not mark a contact opened by a submission, even once contacted', async () => {
+    const form = await makeForm([{ blockType: 'text', label: 'Nombre', name: 'nombre' }])
+    const submission = await submit(form, [{ field: 'nombre', value: `${PREFIX}hook` }])
+    const [contact] = await contactsOf([submission])
+    await payload.update({ collection: 'contacts', data: { status: 'contacted' }, id: contact!.id })
+
+    const history = await historyOf(contact!.id)
+    expect(history.map((line) => [line.from, line.to])).toEqual([
+      [null, 'new'],
+      ['new', 'contacted'],
+    ])
+    expect(history.some((line) => line.imported)).toBe(false)
+  })
+
+  it('does not mark a form contact created by hand as contacted: its first line has an actor', async () => {
+    const { token } = await payload.login({ collection: 'users', data: { email: owner.email, password: PASSWORD } })
+    const res = await handleEndpoints({
+      config,
+      request: new Request('http://localhost:3000/api/contacts', {
+        body: JSON.stringify({ channel: 'form', name: `${PREFIX}by-hand`, status: 'contacted' }),
+        headers: { Authorization: `JWT ${token}`, 'Content-Type': 'application/json' },
+        method: 'POST',
+      }),
+    })
+    expect(res.status).toBe(201)
+    const { doc } = (await res.json()) as { doc: Contact }
+    expect(doc).toMatchObject({ channel: 'form', status: 'contacted' })
+
+    const history = await historyOf(doc.id)
+    expect(history.map((line) => [line.from, line.to, line.by])).toEqual([[null, 'contacted', 'Olga Prova']])
+    expect(history[0]?.imported).toBeUndefined()
   })
 })

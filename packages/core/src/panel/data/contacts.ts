@@ -51,14 +51,26 @@ export function toRow(doc: Contact, people: People): ContactRow {
   }
 }
 
+type HistoryLine = NonNullable<Contact['history']>[number]
+
+/**
+ * Whether a history line is the one `backfillContacts` wrote for a request that arrived before contacts existed. No
+ * field says so; the line itself does: a form contact opened by a submission enters as `new`
+ * (`createContactFromSubmission`), and one created by hand has the person who created it as the actor. Only the
+ * upgrade writes a form contact's first line as `null → contacted` with nobody behind it.
+ */
+const isImported = (doc: Contact, line: HistoryLine, index: number): boolean =>
+  doc.channel === 'form' && index === 0 && !line.from && line.to === 'contacted' && (line.by ?? null) === null
+
 function toDetail(doc: Contact, people: People, canDelete: boolean): ContactDetail {
   return {
     ...toRow(doc, people),
     canDelete,
-    history: (doc.history ?? []).map((line) => ({
+    history: (doc.history ?? []).map((line, index) => ({
       at: line.at,
       by: people.actorName(line.by),
       from: (line.from as ContactStatus | null | undefined) ?? null,
+      ...(isImported(doc, line, index) && { imported: true as const }),
       to: line.to as ContactStatus,
     })),
     message: doc.message ?? null,

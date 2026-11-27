@@ -198,6 +198,22 @@ describe('contacts screen', () => {
     expect(detail.getByText('per Ada Prova')).toBeTruthy()
   })
 
+  it('an imported history line says so, with its date, in place of "came in as"', () => {
+    const at = '2025-11-03T10:00:00.000Z'
+    show(withSelected({ history: [{ at, by: null, from: null, imported: true, to: 'contacted' }] }))
+    const detail = within(screen.getByTestId('contact-detail'))
+    const line = detail.getByText(ca.contactHistoryImported).closest('li') as HTMLElement
+    expect(line.querySelector('time')?.getAttribute('dateTime')).toBe(at)
+    expect(detail.queryByText(ca.contactHistoryCreated)).toBeNull()
+  })
+
+  it('a line that came in by hand or by the form keeps "came in as"', () => {
+    show()
+    const detail = within(screen.getByTestId('contact-detail'))
+    expect(detail.getByText(ca.contactHistoryCreated)).toBeTruthy()
+    expect(detail.queryByText(ca.contactHistoryImported)).toBeNull()
+  })
+
   it('renders a hostile message as text', () => {
     show(withMessage('<img src=x onerror=alert(1)>' + 'a'.repeat(5000)))
     expect(document.querySelector('img')).toBeNull()

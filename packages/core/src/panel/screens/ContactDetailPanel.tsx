@@ -319,7 +319,7 @@ export function ContactDetailPanel({
                     <span className="sr-only">→</span>
                   </>
                 ) : (
-                  <span>{strings.contactHistoryCreated}</span>
+                  <span>{line.imported ? strings.contactHistoryImported : strings.contactHistoryCreated}</span>
                 )}
                 <StatusPill status={line.to} strings={strings} />
                 {line.by !== null && (

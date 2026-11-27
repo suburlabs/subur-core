@@ -25,7 +25,8 @@ export type ContactRow = {
 
 export type ContactDetail = ContactRow & {
   canDelete: boolean
-  history: { at: string; by: string | null; from: ContactStatus | null; to: ContactStatus }[]
+  /** `imported`: the line the upgrade wrote for a request that arrived before contacts existed (`backfillContacts`). */
+  history: { at: string; by: string | null; from: ContactStatus | null; imported?: true; to: ContactStatus }[]
   message: string | null
   notes: { author: string | null; body: string; createdAt: string; id: string }[]
 }
