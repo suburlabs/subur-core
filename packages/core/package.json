@@ -1,6 +1,6 @@
 {
   "name": "@suburlabs/core",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "El nucli de les webs de Subur",
   "license": "MIT",
   "type": "module",
