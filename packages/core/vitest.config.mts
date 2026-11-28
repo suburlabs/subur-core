@@ -9,7 +9,7 @@ export default defineConfig({
     environment: 'jsdom',
     fileParallelism: false,
     globalSetup: ['./tests/globalSetup.ts'],
-    include: ['tests/int/**/*.int.spec.ts'],
+    include: ['tests/int/**/*.int.spec.ts', 'tests/int/**/*.int.spec.tsx'],
     setupFiles: ['./tests/vitest.setup.ts'],
     // El motor (vistes i layouts del panell) i c15t no es poden carregar amb Node sota vitest: CSS dins de
     // react-image-crop i `next/script` sense extensió. Inline, els transforma vite (D3, D15, D24; sonda S3).

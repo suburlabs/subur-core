@@ -81,6 +81,7 @@
     },
     "./css": "./dist/css/core.css",
     "./css/primitives.css": "./dist/css/primitives.css",
+    "./css/panel.css": "./dist/css/panel.css",
     "./cache-handler": {
       "types": "./dist/cache/handler.d.ts",
       "default": "./dist/cache/handler.js"

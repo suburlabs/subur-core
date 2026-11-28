@@ -1,0 +1,154 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createRestActions, messageOf, PanelActionError } from '../../src/panel/client/actions.js'
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' }, status })
+
+let fetchMock: ReturnType<typeof vi.fn>
+const actions = () => createRestActions(fetchMock as unknown as typeof fetch)
+
+beforeEach(() => {
+  fetchMock = vi.fn(async () => json({ doc: { id: 7 } }))
+})
+
+const lastCall = () => {
+  const [url, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit]
+  return { init, url }
+}
+
+describe('contact actions', () => {
+  it('setStatus PATCHes only the status', async () => {
+    await actions().contacts.setStatus(7, 'contacted')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/contacts/7',
+      expect.objectContaining({ body: JSON.stringify({ status: 'contacted' }), method: 'PATCH' }),
+    )
+  })
+
+  it('sends cookies and JSON', async () => {
+    await actions().contacts.setStatus(7, 'won')
+    const { init } = lastCall()
+    expect(init.credentials).toBe('include')
+    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
+  })
+
+  it('create POSTs the input and returns the new id', async () => {
+    const result = await actions().contacts.create({ channel: 'phone', name: 'Ada Prova' })
+    expect(lastCall().url).toBe('/api/contacts')
+    expect(lastCall().init.method).toBe('POST')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ channel: 'phone', name: 'Ada Prova' })
+    expect(result).toEqual({ id: 7 })
+  })
+
+  it('setFollowUp sends the day as noon UTC, or null to clear it', async () => {
+    await actions().contacts.setFollowUp(7, '2026-01-15')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ followUpOn: '2026-01-15T12:00:00.000Z' })
+    await actions().contacts.setFollowUp(7, null)
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ followUpOn: null })
+  })
+
+  it('setAssignee and setSubject PATCH one field each', async () => {
+    await actions().contacts.setAssignee(7, 3)
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ assignee: 3 })
+    await actions().contacts.setAssignee(7, null)
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ assignee: null })
+    await actions().contacts.setSubject(7, 'Quote')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ subject: 'Quote' })
+  })
+
+  it('addNote POSTs { body } to the notes endpoint', async () => {
+    await actions().contacts.addNote(7, 'Called back')
+    expect(lastCall().url).toBe('/api/contacts/7/notes')
+    expect(lastCall().init.method).toBe('POST')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ body: 'Called back' })
+  })
+
+  it('remove DELETEs the contact without a body', async () => {
+    await actions().contacts.remove(7)
+    expect(lastCall().url).toBe('/api/contacts/7')
+    expect(lastCall().init.method).toBe('DELETE')
+    expect(lastCall().init.body).toBeUndefined()
+  })
+
+  it('uses another base path when given one', async () => {
+    await createRestActions(fetchMock as unknown as typeof fetch, '/cms/api').contacts.remove(7)
+    expect(lastCall().url).toBe('/cms/api/contacts/7')
+  })
+})
+
+describe('team actions', () => {
+  it('invite, resend, setRole and remove call the users routes', async () => {
+    fetchMock.mockImplementation(async () => json({ sent: true }))
+    const { team } = actions()
+    expect(await team.invite({ email: 'eva@prova.example', name: 'Eva', role: 'member' })).toEqual({ sent: true })
+    expect(lastCall().url).toBe('/api/users/invite')
+    expect(lastCall().init.method).toBe('POST')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ email: 'eva@prova.example', name: 'Eva', role: 'member' })
+
+    fetchMock.mockImplementation(async () => json({ link: 'https://x.example/l', sent: false }))
+    expect(await team.resend(4)).toEqual({ link: 'https://x.example/l', sent: false })
+    expect(lastCall().url).toBe('/api/users/4/invite')
+    expect(lastCall().init.method).toBe('POST')
+
+    await team.setRole(4, 'admin')
+    expect(lastCall().url).toBe('/api/users/4')
+    expect(lastCall().init.method).toBe('PATCH')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ role: 'admin' })
+
+    await team.remove(4)
+    expect(lastCall().url).toBe('/api/users/4')
+    expect(lastCall().init.method).toBe('DELETE')
+  })
+})
+
+describe('errors', () => {
+  it('a server error becomes a PanelActionError with the server message and status', async () => {
+    fetchMock.mockImplementation(async () => json({ errors: [{ message: 'Not allowed' }] }, 403))
+    const failure = await actions().contacts.remove(7).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(PanelActionError)
+    expect((failure as PanelActionError).message).toBe('Not allowed')
+    expect((failure as PanelActionError).status).toBe(403)
+    await expect(actions().contacts.remove(7)).rejects.toThrow('Not allowed')
+  })
+
+  it('reads the { message } shape too', async () => {
+    fetchMock.mockImplementation(async () => json({ message: 'Invite failed' }, 400))
+    await expect(actions().team.resend(1)).rejects.toThrow('Invite failed')
+  })
+
+  it('falls back to a generic message when the body has none or is not JSON', async () => {
+    fetchMock.mockImplementation(async () => json({ errors: [] }, 500))
+    const empty = await actions().contacts.remove(7).catch((error: unknown) => error)
+    expect(empty).toBeInstanceOf(PanelActionError)
+    expect((empty as PanelActionError).status).toBe(500)
+    expect((empty as PanelActionError).message).not.toBe('')
+
+    fetchMock.mockImplementation(async () => new Response('<html>Bad gateway</html>', { status: 502 }))
+    const html = await actions().contacts.remove(7).catch((error: unknown) => error)
+    expect(html).toBeInstanceOf(PanelActionError)
+    expect((html as PanelActionError).status).toBe(502)
+    expect((html as PanelActionError).message).not.toContain('<html>')
+  })
+
+  it('a network failure is not swallowed', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(actions().contacts.remove(7)).rejects.toThrow('Failed to fetch')
+  })
+
+  it('create fails with a PanelActionError when the answer carries no id', async () => {
+    fetchMock.mockImplementation(async () => json({}))
+    await expect(actions().contacts.create({ channel: 'form' })).rejects.toBeInstanceOf(PanelActionError)
+  })
+})
+
+describe('messageOf', () => {
+  it("shows a PanelActionError's own message, already in the user's language", () => {
+    expect(messageOf(new PanelActionError('Aquest correu ja té un usuari', 409), 'fallback')).toBe('Aquest correu ja té un usuari')
+  })
+
+  it('shows the fallback for anything else: a network failure never leaks its text', () => {
+    expect(messageOf(new TypeError('Failed to fetch'), 'fallback')).toBe('fallback')
+    expect(messageOf('boom', 'fallback')).toBe('fallback')
+  })
+})

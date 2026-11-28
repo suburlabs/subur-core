@@ -26,6 +26,6 @@ export async function login({ page, serverURL = '', user }: LoginOptions): Promi
 
   await page.waitForURL(`${serverURL}/admin`)
 
-  const dashboardArtifact = page.locator('span[title="Dashboard"]')
-  await expect(dashboardArtifact).toBeVisible()
+  // The panel's own Home, where every role lands after signing in (not the engine's breadcrumb, which outlived its dashboard).
+  await expect(page.getByTestId('home-screen')).toBeVisible()
 }

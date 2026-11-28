@@ -1,0 +1,66 @@
+/* The admin panel's brand tokens. Light theme on `:root`, dark theme where the engine sets `data-theme='dark'` on <html>.
+   `panel.css` exposes them as Tailwind colours and `panel-engine.css` maps them onto the engine's variables. */
+:root {
+  --background: oklch(0.995 0.003 80);
+  --sidebar: oklch(0.98 0.005 80);
+  --card: oklch(1 0 0);
+  --muted: oklch(0.97 0.008 80);
+  --accent: oklch(0.955 0.008 80);
+  --border: oklch(0.925 0.008 254);
+  --foreground: oklch(0.3445 0.0463 256.15);
+  --muted-foreground: oklch(0.5 0.04 257.9);
+  --primary: oklch(0.5 0.165 269);
+  --primary-foreground: oklch(1 0 0);
+  --panel-brand: oklch(0.5902 0.1645 269.01);
+  --panel-link: oklch(0.5 0.165 269);
+  --panel-brand-soft: oklch(0.955 0.025 269);
+  --panel-warm: oklch(0.43 0.12 70);
+  --panel-warm-soft: oklch(0.955 0.04 80);
+  --panel-ok: oklch(0.42 0.09 165);
+  --panel-ok-soft: oklch(0.95 0.035 165);
+
+  /* The rest of the shadcn token set, derived from the palette above. Each `var()` resolves on <html>, where the dark
+     block also applies, so one definition serves both themes; only the destructive red has its own dark value. */
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.577 0.245 27.325);
+  --input: var(--border);
+  --ring: var(--panel-brand);
+  --radius: 0.5rem;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--panel-brand);
+
+  --panel-font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --panel-font-serif: 'Instrument Serif', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+  --panel-font-wordmark: 'Young Serif', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+}
+
+[data-theme='dark'] {
+  --background: oklch(0.207 0.0227 257.29);
+  --sidebar: oklch(0.185 0.021 257);
+  --card: oklch(0.2568 0.0308 254.77);
+  --muted: oklch(0.29 0.035 256);
+  --accent: oklch(0.285 0.032 256);
+  --border: oklch(0.3714 0.0491 256.7);
+  --foreground: oklch(0.9745 0.0079 253.85);
+  --muted-foreground: oklch(0.7718 0.0326 257.25);
+  --primary: oklch(0.7932 0.104 271.22);
+  --primary-foreground: oklch(0.207 0.0227 257.29);
+  --panel-brand: oklch(0.7932 0.104 271.22);
+  --panel-link: oklch(0.7932 0.104 271.22);
+  --panel-brand-soft: oklch(0.33 0.07 269);
+  --panel-warm: oklch(0.82 0.12 75);
+  --panel-warm-soft: oklch(0.33 0.05 75);
+  --panel-ok: oklch(0.82 0.1 165);
+  --panel-ok-soft: oklch(0.32 0.045 165);
+  --destructive: oklch(0.704 0.191 22.216);
+}

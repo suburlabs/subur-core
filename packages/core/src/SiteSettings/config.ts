@@ -247,9 +247,9 @@ export const SiteSettings: GlobalConfig = {
               type: 'group',
               admin: {
                 description: adminLabel({
-                  ca: 'Textos curts de botons, menús i formularis. Si en deixa un buit, el web utilitza el text estàndard en aquest idioma.',
+                  ca: 'Textos curts de botons, menús i formularis. Si en deixes un de buit, el web utilitza el text estàndard en aquest idioma.',
                   en: 'Short texts for buttons, menus and forms. If you leave one empty, the site uses the standard text in that language.',
-                  es: 'Textos cortos de botones, menús y formularios. Si deja uno vacío, la web usa el texto estándar en ese idioma.',
+                  es: 'Textos cortos de botones, menús y formularios. Si dejas uno vacío, la web usa el texto estándar en ese idioma.',
                 }),
                 hideGutter: true,
               },

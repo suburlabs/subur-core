@@ -21,8 +21,8 @@ type Env = Record<string, string | undefined>
  * el contenidor `unhealthy` — un senyal, no un fre: Caddy no llegeix la salut
  * de Docker i la web es continua publicant, de manera que l'operador ha de
  * comprovar `$C ps` i `/api/health` abans d'apuntar el DNS (runbook §4 i
- * §12) —, i `requireSuperAdminToCreate`, que tanca l'alta d'usuaris per HTTP
- * encara que el servei acabi servint peticions.
+ * §12) —, i `guardTeamChanges`, que tanca l'alta d'usuaris per HTTP a qui no és
+ * propietari ni superadministrador encara que el servei acabi servint peticions.
  */
 export async function ensureSuperAdmin(
   payload: BasePayload,

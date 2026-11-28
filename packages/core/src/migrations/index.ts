@@ -10,6 +10,8 @@ import * as migration_20261016_201855_plan_m_subscription_modules from './202610
 import * as migration_20261018_120000_next_cache from './20261018_120000_next_cache.js';
 import * as migration_20261023_203917_footer_credit from './20261023_203917_footer_credit.js';
 import * as migration_20261111_105420_hero_film_play from './20261111_105420_hero_film_play.js';
+import * as migration_20261126_153306_panel_member_role from './20261126_153306_panel_member_role.js';
+import * as migration_20261126_164250_panel_contacts from './20261126_164250_panel_contacts.js';
 
 export const migrations = [
   {
@@ -70,6 +72,16 @@ export const migrations = [
   {
     up: migration_20261111_105420_hero_film_play.up,
     down: migration_20261111_105420_hero_film_play.down,
-    name: '20261111_105420_hero_film_play'
+    name: '20261111_105420_hero_film_play',
+  },
+  {
+    up: migration_20261126_153306_panel_member_role.up,
+    down: migration_20261126_153306_panel_member_role.down,
+    name: '20261126_153306_panel_member_role',
+  },
+  {
+    up: migration_20261126_164250_panel_contacts.up,
+    down: migration_20261126_164250_panel_contacts.down,
+    name: '20261126_164250_panel_contacts'
   },
 ];

@@ -15,8 +15,9 @@ type DrizzleAdapter = {
 }
 
 /**
- * Bloqueja les files dels superadministradors dins de la transacció de la
- * petició abans de comptar-les. Sense això, dues degradacions simultànies
+ * Bloqueja les files dels usuaris d'un rol dins de la transacció de la
+ * petició abans de comptar-les (els superadministradors aquí; els propietaris a
+ * `protectLastOwner`). Sense això, dues degradacions simultànies
  * veurien cadascuna l'altre superadministrador i passarien totes dues
  * (full de ruta §11). La sessió es resol com fa el mateix adaptador
  * (`getTransaction`: `sessions[transactionID]?.db || drizzle`); fora d'una
@@ -32,15 +33,15 @@ type DrizzleAdapter = {
  * Amb REPEATABLE READ el `FOR UPDATE` acabaria en un error de serialització en
  * lloc del missatge de la guarda.
  */
-const lockSuperAdmins = async (req: PayloadRequest): Promise<void> => {
+export const lockUsersWithRole = async (req: PayloadRequest, role: 'admin' | 'superadmin'): Promise<void> => {
   const adapter = req.payload.db as unknown as DrizzleAdapter
   const transactionID = await req.transactionID
   const db = (transactionID !== undefined && adapter.sessions[transactionID]?.db) || adapter.drizzle
-  await db.execute(sql`SELECT id FROM users WHERE role = 'superadmin' ORDER BY id FOR UPDATE`)
+  await db.execute(sql`SELECT id FROM users WHERE role = ${role} ORDER BY id FOR UPDATE`)
 }
 
 const otherSuperAdmins = async (req: PayloadRequest, id: number | string): Promise<number> => {
-  await lockSuperAdmins(req)
+  await lockUsersWithRole(req, 'superadmin')
   const { totalDocs } = await req.payload.count({
     collection: 'users',
     req,

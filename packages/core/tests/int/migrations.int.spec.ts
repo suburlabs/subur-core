@@ -25,3 +25,18 @@ describe('./migrations (spec §3.3)', () => {
     expect(migrations.map((m) => m.name)).toEqual(ts.map((f) => f.replace(/\.ts$/, '')))
   })
 })
+
+describe('panel member role migration', () => {
+  it('adding the enum value is safe to run again on a database that already has it', async () => {
+    const { default: config } = await import('../fixtures/app/src/payload.config.js')
+    const { getPayload } = await import('payload')
+    const { up } = await import('../../src/migrations/20261126_153306_panel_member_role.js')
+    const payload = await getPayload({ config })
+    // The test database is migrated: the value is there already.
+    await expect(up({ db: payload.db.drizzle, payload, req: {} } as never)).resolves.toBeUndefined()
+    const { rows } = await payload.db.pool.query(
+      "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'enum_users_role' ORDER BY e.enumsortorder",
+    )
+    expect(rows.map((row: { enumlabel: string }) => row.enumlabel)).toEqual(['superadmin', 'admin', 'member'])
+  })
+})

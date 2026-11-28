@@ -5,6 +5,7 @@ import { createAdminLayout } from '@suburlabs/core/app/admin'
 import type { ServerFunctionClient } from 'payload'
 
 import { importMap } from './admin/importMap.js'
+import './panel.css'
 import './custom.scss'
 
 // L'acció de servidor, a nivell de mòdul: només captura imports. Declarada dins de la fàbrica capturaria

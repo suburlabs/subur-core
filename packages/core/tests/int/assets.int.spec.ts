@@ -18,6 +18,10 @@ writeFileSync(path.join(root, 'icons', 'mark.svg'), '<svg xmlns="http://www.w3.o
 writeFileSync(path.join(root, 'other', 'note.webp'), Buffer.from('RIFFxxxxWEBP'))   // directori no permès, fitxer real
 writeFileSync(path.join(base, 'secret.webp'), Buffer.from('RIFFxxxxWEBP'))          // fora de root, fitxer real
 writeFileSync(path.join(root, 'blocks', 'nested'), '')                                // sense extensió
+mkdirSync(path.join(root, 'fonts'))
+writeFileSync(path.join(root, 'fonts', 'face.woff2'), Buffer.from('wOF2'))
+writeFileSync(path.join(root, 'fonts', 'face.webp'), Buffer.from('RIFFxxxxWEBP'))     // real image under fonts/
+writeFileSync(path.join(root, 'blocks', 'face.woff2'), Buffer.from('wOF2'))           // real font under blocks/
 const call = (parts: string[]) => createSuburAssetsRoute({ root }).GET(new Request('http://x/'), { params: Promise.resolve({ path: parts }) })
 
 describe('/_subur/* (spec §3.4)', () => {
@@ -43,6 +47,15 @@ describe('/_subur/* (spec §3.4)', () => {
     expect((await call(['blocks', '..%2F..%2Fsecret.webp'])).status).toBe(404)
     expect((await call(['blocks', 'nested'])).status).toBe(404)
     expect((await call(['blocks', 'missing.webp'])).status).toBe(404)
+  })
+  it('serves woff2 only from fonts/, and fonts/ only serves woff2', async () => {
+    const res = await call(['fonts', 'face.woff2'])
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('font/woff2')
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect((await call(['fonts', 'face.webp'])).status).toBe(404)
+    expect((await call(['blocks', 'face.woff2'])).status).toBe(404)
+    expect((await call(['fonts', '..', 'blocks', 'face.woff2'])).status).toBe(404)
   })
   it('la resolució per defecte (sense root) troba dist/assets del paquet instal·lat i les icones del panell', () => {
     expect(suburAssetsDir(PKG)).toBe(path.join(PKG, 'dist/assets'))

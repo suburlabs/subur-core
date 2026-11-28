@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { buildConfig, type PayloadRequest, type SanitizedConfig } from 'payload'
 import sharp from 'sharp'
 
+import { Contacts } from '../collections/Contacts/index.js'
 import { Media } from '../collections/Media.js'
 import { Users } from '../collections/Users/index.js'
 import { purgeExpiredConsentTask } from '../consent/purgeTask.js'
@@ -26,12 +27,20 @@ import { defaultLocaleOf, type SiteConfig } from '../site/index.js'
 import { ensureSuperAdmin } from '../utilities/ensureSuperAdmin.js'
 import { getServerSideURL } from '../utilities/getURL.js'
 import { shouldRunMigrations } from '../utilities/migrationsGate.js'
+import { applyDemoMode } from '../panel/demo.js'
+import { SUPPORT_EMAIL_DEFAULT } from '../panel/options.js'
 import { createPages } from './pages.js'
 import { createSubscription } from './subscription.js'
 
 export { createPages, createSubscription, plugins, seoGenerators }
-export const SUPPORT_EMAIL_DEFAULT = 'hola@subur.dev'
-export type SuburConfigOptions = { baseDir: string; support?: { email: string } }
+export { SUPPORT_EMAIL_DEFAULT }
+export type SuburConfigOptions = {
+  baseDir: string
+  /** Demo mode (restricts only). Defaults to `SUBUR_DEMO=1`: the client's `payload.config.ts` is an exact template and cannot pass it. */
+  demo?: boolean
+  panel?: { suburMark?: boolean }
+  support?: { email: string }
+}
 
 /**
  * Ruling P24, corregit a la ronda 2 (D1, D11, D26): el CLI del motor importa la configuració **abans** de posar
@@ -46,9 +55,11 @@ export const migrationDirOf = (env: NodeJS.ProcessEnv): string =>
  * La configuració sencera del CMS d'un client a partir de la seva `siteConfig` (spec §3.2.1). `baseDir` és el `src/`
  * del client: hi viuen l'`importMap` del panell i els seus components.
  */
-export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, support }: SuburConfigOptions): Promise<SanitizedConfig> {
+export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel, support }: SuburConfigOptions): Promise<SanitizedConfig> {
   const defaultLocale = defaultLocaleOf(siteConfig)
+  const demoMode = demo ?? process.env.SUBUR_DEMO === '1'
   const supportEmail = support?.email ?? SUPPORT_EMAIL_DEFAULT
+  const suburMark = panel?.suburMark ?? true
   return buildConfig({
     admin: {
       // Zona horària del panell (programador de publicacions, dates): la nostra per
@@ -63,8 +74,23 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, support }: S
       },
       // Components del panell per especificador del paquet: l'`importMap` del client els importa de `@suburlabs/core/admin`.
       components: {
-        beforeDashboard: [{ path: '@suburlabs/core/admin#BeforeDashboard', serverProps: { supportEmail } }],
-        graphics: { Icon: '@suburlabs/core/admin#AdminIcon', Logo: '@suburlabs/core/admin#AdminLogo' },
+        graphics: { Icon: '@suburlabs/core/admin#AdminIcon', Logo: { path: '@suburlabs/core/admin#AdminLogo', serverProps: { suburMark } } },
+        // Above every screen of the engine's default template: the demo notice, which renders nothing outside demo mode.
+        header: ['@suburlabs/core/admin#DemoNotice'],
+        // The panel's sidebar replaces the engine's navigation on every screen of its default template.
+        Nav: '@suburlabs/core/admin#PanelNav',
+        // The panel's own screens, inside the engine's default template (`PanelFrame`). The home replaces the engine's
+        // dashboard, which the engine already frames with that template.
+        views: {
+          contacts: { Component: '@suburlabs/core/admin#ContactsView', path: '/contacts' },
+          dashboard: { Component: '@suburlabs/core/admin#HomeView' },
+          // `exact`: the engine matches a path as a prefix, so `/help` would otherwise also take `/help/<slug>`.
+          help: { Component: '@suburlabs/core/admin#HelpView', exact: true, path: '/help' },
+          helpGuide: { Component: '@suburlabs/core/admin#HelpView', path: '/help/:slug' },
+          service: { Component: '@suburlabs/core/admin#ServiceView', path: '/service' },
+          site: { Component: '@suburlabs/core/admin#SiteView', path: '/site' },
+          team: { Component: '@suburlabs/core/admin#TeamView', path: '/team' },
+        },
       },
       importMap: { baseDir, importMapFile: path.resolve(baseDir, 'app/(subur)/admin/importMap.js') },
       livePreview: {
@@ -77,9 +103,10 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, support }: S
       meta: { icons: [{ rel: 'icon', type: 'image/png', url: '/_subur/icons/web-app-manifest-192x192.png' }], titleSuffix: '— Subur' },
       user: Users.slug,
     },
-    collections: [createPages(siteConfig), Media, Users],
+    collections: [createPages(siteConfig), Media, Users, Contacts],
     cookiePrefix: 'subur',
     cors: [getServerSideURL()].filter(Boolean),
+    custom: { subur: { demo: demoMode, siteName: siteConfig.name, suburMark, supportEmail } },
     db: postgresAdapter({
       migrationDir: migrationDirOf(process.env),
       pool: { connectionString: process.env.DATABASE_URL || '' },
@@ -98,7 +125,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, support }: S
     email: emailAdapter(),
     endpoints: [healthEndpoint],
     globals: [SiteSettings, Header, Footer, createSubscription(siteConfig)],
-    i18n: { fallbackLanguage: defaultLocale, supportedLanguages: { ca, en, es }, translations: adminTranslations(supportEmail) },
+    i18n: { fallbackLanguage: defaultLocale, supportedLanguages: { ca, en, es }, translations: adminTranslations },
     jobs: {
       access: {
         run: ({ req }: { req: PayloadRequest }): boolean => {
@@ -141,7 +168,8 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, support }: S
     onInit: async (payload) => {
       await ensureSuperAdmin(payload)
     },
-    plugins: plugins(siteConfig),
+    // Demo mode last, so it also guards the plugins' collections (`panel/demo.ts`). Off, the plugins are the usual ones.
+    plugins: demoMode ? [...plugins(siteConfig), applyDemoMode] : plugins(siteConfig),
     secret: process.env.SUBUR_SECRET,
     sharp,
     // Els tipus són els del paquet (`src/types/subur-types.ts`): el client no en genera en arrencar.

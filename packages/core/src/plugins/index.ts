@@ -5,7 +5,9 @@ import type { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types'
 import { FixedToolbarFeature, HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import type { Plugin } from 'payload'
 
-import { isSuperAdmin } from '../access/roles.js'
+import { isOwnerOrSuperAdmin, isSuperAdmin } from '../access/roles.js'
+import { createContactFromSubmission } from '../collections/Contacts/fromSubmission.js'
+import { deleteContact } from '../collections/Contacts/hooks/deleteTogether.js'
 import { umamiConfig } from '../analytics/umamiConfig.js'
 import { invalidateAfterChange, invalidateAfterDelete } from '../hooks/invalidateSiteCache.js'
 import { adminLabel } from '../i18n/adminLabel.js'
@@ -135,7 +137,7 @@ export function plugins(siteConfig: SiteConfig): Plugin[] {
       formOverrides: {
         admin: { group: pluginLabels.forms.group },
         // Un formulari es pinta dins de les pàgines. `formSubmissionOverrides` no
-        // porta el hook a propòsit: cada enviament públic buidaria la memòria cau.
+        // porta aquests hooks a propòsit: cada enviament públic buidaria la memòria cau.
         hooks: {
           afterChange: [invalidateAfterChange],
           afterDelete: [invalidateAfterDelete],
@@ -164,7 +166,14 @@ export function plugins(siteConfig: SiteConfig): Plugin[] {
         labels: pluginLabels.forms.labels,
       },
       formSubmissionOverrides: {
+        // Only `delete` is ours: the plugin's own rules stay for the rest (anyone creates, which the public form needs;
+        // any signed-in user reads; nobody updates). A submission holds personal data, so deleting one is for the owner
+        // and the agency, as for contacts.
+        access: { delete: isOwnerOrSuperAdmin },
         admin: { group: pluginLabels.formSubmissions.group },
+        // Every submission opens a contact (`collections/Contacts`), after the engine's own notification email, and
+        // deleting it deletes that contact.
+        hooks: { afterChange: [createContactFromSubmission], beforeDelete: [deleteContact] },
         labels: pluginLabels.formSubmissions.labels,
       },
       redirectRelationships: ['pages'],

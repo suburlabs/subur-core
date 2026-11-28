@@ -28,13 +28,22 @@ test.describe('Subur branding', () => {
     expect(await page.locator('body').innerText()).not.toMatch(/payload/i)
   })
 
-  test('the dashboard never mentions the engine', async ({ page }) => {
+  test('the dashboard and the panel screens never mention the engine', async ({ page }) => {
     await login({ page, user: testUser })
-    await page.goto('/admin')
-    // El tauler segueix l'idioma d'admin de l'usuari (Tasca 9): el testid, no
-    // el text traduït, confirma que ha carregat (ruling 5).
-    await expect(page.getByTestId('dashboard-locales')).toBeVisible()
-    expect(await page.locator('body').innerText()).not.toMatch(/payload/i)
+    // The panel follows the user's admin language: the screen's test id, not translated text, confirms it loaded.
+    const screens: [string, string][] = [
+      ['/admin', 'home-screen'],
+      ['/admin/contacts', 'contacts-screen'],
+      ['/admin/service', 'service-screen'],
+      ['/admin/team', 'team-screen'],
+      ['/admin/site', 'site-screen'],
+      ['/admin/help', 'help-screen'],
+    ]
+    for (const [path, testId] of screens) {
+      await page.goto(path)
+      await expect(page.getByTestId(testId)).toBeVisible()
+      expect(await page.locator('body').innerText(), path).not.toMatch(/payload/i)
+    }
   })
 
   test('the account page never mentions the engine (superadmin)', async ({ page }) => {

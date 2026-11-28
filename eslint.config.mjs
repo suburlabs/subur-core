@@ -30,6 +30,11 @@ const eslintConfig = [
     rules: { '@typescript-eslint/no-unused-vars': 'off' },
   },
   {
+    // Stock shadcn components of the panel, kept as the registry ships them so later `add --diff` stays clean.
+    files: ['packages/core/src/panel/ui/**', 'packages/core/src/panel/hooks/**'],
+    rules: { 'react-hooks/purity': 'off', 'react-hooks/set-state-in-effect': 'off' },
+  },
+  {
     ignores: [
       '**/dist/',
       '**/.build/',

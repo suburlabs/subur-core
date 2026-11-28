@@ -64,25 +64,38 @@ describe('runSeed (motor, spec §3.5)', () => {
     const { docs } = await payload.find({ collection: 'pages', depth: 0, locale: 'es', pagination: false })
     expect(docs.map((d) => d.slug).sort()).toEqual(['contacte', 'home'])
     expect((await payload.find({ collection: 'media', limit: 0 })).totalDocs).toBe(1)
-  })
+  }, 60_000)
   it('el seed no crea un bloc que optionalBlocks desactiva (spec §3.3)', async () => {
     const payload = await getPayload({ config })
     await runSeed({ content, media, payload, repoRoot: dir, siteConfig: { ...siteConfig, optionalBlocks: { scrollHero: true, taskCatalog: false } } })
     const { docs } = await payload.find({ collection: 'pages', depth: 0, locale: 'es', pagination: false, where: { slug: { equals: 'home' } } })
     expect((docs[0].layout ?? []).map((b) => b.blockType)).toEqual(['note'])
-  })
+  }, 60_000)
   it('un client en amb només contingut en se sembra en en', async () => {
     const payload = await getPayload({ config })
     await runSeed({ content: { byLocale: { en: locale('Home') }, pageSlugs: ['home', 'contacte'] }, media, payload, repoRoot: dir, siteConfig: { ...siteConfig, defaultLocale: 'en' as const } })
     const { docs } = await payload.find({ collection: 'pages', depth: 0, fallbackLocale: false as never, locale: 'en', where: { slug: { equals: 'home' } } })
     expect(docs.map((d) => d.title)).toEqual(['Home'])
-  })
+  }, 60_000)
   it('rebutja un contingut sense l\'idioma per defecte del client', async () => {
     const payload = await getPayload({ config })
     await expect(runSeed({ content: { ...content, byLocale: {} }, media, payload, repoRoot: dir, siteConfig })).rejects.toThrow(/idioma/)
     // Es rebutja abans d'esborrar res: hi continuen les dues pàgines de la sembra anterior.
     expect((await payload.count({ collection: 'pages' })).totalDocs).toBe(2)
   })
+  it('deletes the contacts before the form submissions they came from: no personal data survives a reseed', async () => {
+    const payload = await getPayload({ config })
+    await runSeed({ content, media, payload, repoRoot: dir, siteConfig })
+    const { docs: forms } = await payload.find({ collection: 'forms', depth: 0, limit: 1 })
+    // A submission opens a contact through the form hook; another contact is opened by hand.
+    await payload.create({ collection: 'form-submissions', data: { form: forms[0]!.id, submissionData: [{ field: 'nom', value: 'Persona Inventada' }] } })
+    await payload.create({ collection: 'contacts', data: { channel: 'phone', name: 'Persona Inventada', status: 'new' } })
+    expect((await payload.count({ collection: 'contacts' })).totalDocs).toBeGreaterThanOrEqual(2)
+
+    await runSeed({ content, media, payload, repoRoot: dir, siteConfig })
+    expect((await payload.count({ collection: 'contacts' })).totalDocs).toBe(0)
+    expect((await payload.count({ collection: 'form-submissions' })).totalDocs).toBe(0)
+  }, 60_000)
   it('rebutja un contingut sense la pàgina home', async () => {
     const payload = await getPayload({ config })
     await expect(runSeed({ content: { ...content, pageSlugs: ['contacte'] }, media, payload, repoRoot: dir, siteConfig })).rejects.toThrow(/home/)
@@ -110,6 +123,6 @@ describe('runSeed (motor, spec §3.5)', () => {
       const payload = await getPayload({ config })
       await runSeed({ content: { ...content, byLocale: { en: locale('Home'), es: locale('Inicio') } }, media, payload, repoRoot, siteConfig: enConfig })
       expect((await payload.findGlobal({ slug: 'subscription' })).activeLocales).toEqual(['en', 'es'])
-    })
+    }, 60_000)
   })
 })

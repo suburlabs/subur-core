@@ -31,9 +31,9 @@ export const Media: CollectionConfig = {
       type: 'text',
       admin: {
         description: adminLabel({
-          ca: 'Descrigui la imatge per a les persones que no la poden veure.',
+          ca: 'Descriu la imatge per a les persones que no la poden veure.',
           en: 'Describe the image for people who cannot see it.',
-          es: 'Describa la imagen para las personas que no pueden verla.',
+          es: 'Describe la imagen para las personas que no pueden verla.',
         }),
       },
       label: adminLabel({ ca: 'Text alternatiu', en: 'Alternative text', es: 'Texto alternativo' }),

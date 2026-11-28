@@ -19,6 +19,7 @@ export const GENERATED_FILES = [
   'src/app/(subur)/api/graphql-playground/route.ts',
   'src/app/(subur)/api/graphql/route.ts',
   'src/app/(subur)/layout.tsx',
+  'src/app/(subur)/panel.css',
   'src/proxy.ts',
   'src/site/seed/run.ts',
 ] as const

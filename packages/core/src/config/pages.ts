@@ -34,7 +34,7 @@ export function createPages(siteConfig: SiteConfig): CollectionConfig<'pages'> {
       update: authenticated,
     },
     admin: {
-      defaultColumns: ['title', 'slug', 'updatedAt'],
+      defaultColumns: ['title', '_status', 'updatedAt'],
       livePreview: {
         url: ({ data, req }) => generatePreviewPath({ defaultLocale, req, slug: data?.slug }),
       },

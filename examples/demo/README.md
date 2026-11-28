@@ -17,6 +17,10 @@ pnpm dev                                                             # http://lo
 
 El `seed` i el `dev` no necessiten cap `subur sync` previ: els fitxers generats (i el mapa d'imports del panell) els escriu `subur sync`, que corre a `predev`, `prebuild` i `preseed` (aquí, després de `scripts/assert-demo-db.mjs`).
 
+## Demo pública (mode demo)
+
+`pnpm seed:panel` (després de `pnpm seed`; `preseed:panel` hi passa la mateixa guarda de la base) crea els dos comptes de la demo (`propietari@demo.example` i `equip@demo.example`, contrasenya a `scripts/panel-seed.ts`) i dotze contactes inventats; cada vegada esborra i torna a crear els comptes i tots els contactes. Amb `SUBUR_DEMO=1 pnpm dev`, el servidor només desa el que no deixa text lliure ni fitxers (l'estat, la data de seguiment i el responsable d'un contacte), respon a la resta amb «A la demo no es desa», el formulari públic respon com sempre sense guardar res i no s'envia cap correu. L'e2e d'aquest mode (`tests/e2e/demo.e2e.spec.ts`) només corre amb `SUBUR_DEMO_E2E=1` contra un servidor arrencat a mà amb `SUBUR_DEMO=1` (`pnpm seed && pnpm seed:panel`, el servidor amb `SUBUR_DEMO=1` i, a un altre terminal, `SUBUR_DEMO_E2E=1 pnpm test:e2e tests/e2e/demo.e2e.spec.ts`).
+
 L'e2e (`pnpm test:e2e`) necessita `PREVIEW_SECRET`, `SUBUR_ADMIN_EMAIL` i `SUBUR_ADMIN_PASSWORD` al `.env`: `cp .env.example .env` hi posa els valors només locals.
 
 El paquet hi arriba **injectat** (`dependenciesMeta` al `package.json`): una còpia que resol el motor (dependències exactes del nucli) amb les mateixes variants de peers que la demo, que el declara a les mateixes versions exactes: `next` i els `@payloadcms/*` es resolen en un sol context, sense les dues còpies del motor del panell (el bug de contextos duplicats). Just després d'instal·lar només té els `files` publicats; després de cada build del paquet corregut per pnpm (`pnpm -C ../.. build`, `syncInjectedDepsAfterScripts` a `pnpm-workspace.yaml`) hi reflecteix tot el directori del paquet llevat de `node_modules`. Un `tsx scripts/build.ts` sense pnpm no la sincronitza. La fidelitat als `files` la prova l'acceptació amb el tarball.

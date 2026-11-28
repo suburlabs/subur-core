@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { scanForClientData } from './clientData'
-import { scanHistory } from './history'
+import { scanHistory, splitPatch } from './history'
 
 const CORE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // Partir per l'arrova: partir només el domini no basta (el prefix del noreply amb l'arrova i el primer tros del domini ja casa amb la regla de correus).
@@ -120,5 +120,96 @@ describe('guarda de l\'historial (scanHistory)', () => {
   })
   it('un clon superficial és una troballa', () => {
     expect(scanHistory(path.join(shallow, 'c'))).toEqual([{ line: 0, path: '(repositori)', rule: 'superficial' }])
+  })
+})
+
+// The panel typeface exemption of the `marca` rule (clientData.ts) is anchored to paths: the history guard has to scan each
+// commit's patch per file, under the file's real path, so that the same rule decides in the tree and in the history.
+describe('guarda de l\'historial: l\'exempció de les tipografies del panell, per fitxer', () => {
+  const SANS = `font-family: '${['Plus Jak', 'arta Sans'].join('')}';`
+  const SERIF = `font-family: '${['Instrument ', 'Serif'].join('')}';`
+  const LOGO = `/* ${['Subur', 'Logo'].join('')} */`
+  const lines = (marked: string, n = 10) => Array.from({ length: n }, (_, i) => (i === 4 ? marked : `.rule-${i} { color: red; }`)).join('\n') + '\n'
+  let fonts = ''
+  const fontHashes = new Map<string, string>()
+  const fgit = (args: string[]) => execFileSync('git', args, { cwd: fonts, encoding: 'utf8', env: { ...env, ...who(NOREPLY, NOREPLY) } })
+  function fcommit(label: string, opts: { files?: Record<string, string>; mv?: [string, string]; rm?: string[] }) {
+    if (opts.mv) {
+      mkdirSync(path.dirname(path.join(fonts, opts.mv[1])), { recursive: true })
+      fgit(['mv', ...opts.mv])
+    }
+    for (const [file, text] of Object.entries(opts.files ?? {})) {
+      mkdirSync(path.dirname(path.join(fonts, file)), { recursive: true })
+      writeFileSync(path.join(fonts, file), text)
+    }
+    for (const file of opts.rm ?? []) rmSync(path.join(fonts, file))
+    fgit(['add', '-A'])
+    fgit(['commit', '-q', '-m', `chore: ${label}`])
+    fontHashes.set(label, fgit(['rev-parse', 'HEAD']).trim())
+  }
+
+  beforeAll(() => {
+    process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+    process.env.GIT_CONFIG_NOSYSTEM = '1'
+    fonts = mkdtempSync(path.join(os.tmpdir(), 'history-guard-fonts-'))
+    fgit(['init', '-q', '-b', 'main'])
+    // (a) The names in the exempted files: the stylesheets (source and dist/) and the fonts licence.
+    fcommit('exempt', { files: { 'packages/core/src/css/panel.css': lines(SANS), 'packages/core/assets/fonts/OFL.txt': `${SERIF}\n` } })
+    // (b) The same name in any other file.
+    fcommit('other', { files: { 'docs/fonts.md': `${SANS}\n` } })
+    // (c) Another alternative of the rule (the logo identifier) inside an exempted file.
+    fcommit('logo-in-exempt', { files: { 'packages/core/src/css/panel-tokens.css': `${LOGO}\n` } })
+    // (d) An exempted file and, after it in the patch, a file that is not: one finding, for the second.
+    fcommit('mixed', { files: { 'packages/core/src/css/panel.css': lines(SANS).replace('.rule-9', '.rule-x'), 'scripts/notes.md': `${SERIF}\n` } })
+    // (e) Renames, the new path decides: into an exempted path (the name in a context line) is clean; out of it is not.
+    fcommit('draft', { files: { 'docs/draft.css': lines(SERIF) } })
+    fcommit('rename-in', { mv: ['docs/draft.css', 'packages/core/dist/css/panel.css'], files: { 'packages/core/dist/css/panel.css': lines(SERIF).replace('.rule-5', '.rule-y') } })
+    fcommit('rename-out', { mv: ['packages/core/dist/css/panel.css', 'docs/moved.css'], files: { 'docs/moved.css': lines(SERIF).replace('.rule-6', '.rule-z') } })
+    // A deleted exempted file: its removed lines belong to it.
+    fcommit('delete-exempt', { rm: ['packages/core/assets/fonts/OFL.txt'] })
+    // The `locale` rule judges the current code under packages/core/src/ and never ran on the history: it still does not.
+    fcommit('locale', { files: { 'packages/core/src/x.ts': `export const c = { ${'default'}Locale: 'es' }\n` } })
+  }, 60_000)
+
+  afterAll(() => {
+    if (fonts) rmSync(fonts, { recursive: true, force: true })
+  })
+
+  it('the renames are renames in the patch (the cases of (e) test what they claim)', () => {
+    for (const label of ['rename-in', 'rename-out']) expect(fgit(['show', '--format=', '-p', fontHashes.get(label) ?? '']), label).toMatch(/^rename to /m)
+  })
+  it('one finding per commit and rule: only the names outside the exempted paths and the other alternatives anywhere', () => {
+    const label = new Map([...fontHashes].map(([l, h]) => [h, l]))
+    expect(scanHistory(fonts).map((f) => `${label.get(f.path) ?? f.path} ${f.rule}`).sort()).toEqual([
+      'draft diff:marca',
+      'logo-in-exempt diff:marca',
+      'mixed diff:marca',
+      'other diff:marca',
+      'rename-out diff:marca',
+    ])
+  })
+  it('splitPatch: the path of each piece (quoted, deleted, binary keeps the fallback)', () => {
+    const patch = [
+      'diff --git "a/docs/amb\\ttab \\303\\263.md" "b/docs/amb\\ttab \\303\\263.md"',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ "b/docs/amb\\ttab \\303\\263.md"',
+      '@@ -0,0 +1 @@',
+      '+++ b/not/a/header',
+      'diff --git a/gone.txt b/gone.txt',
+      'deleted file mode 100644',
+      '--- a/gone.txt',
+      '+++ /dev/null',
+      '@@ -1 +0,0 @@',
+      '-x',
+      'diff --git a/with space.txt b/with space.txt',
+      '--- a/with space.txt\t',
+      '+++ b/with space.txt\t',
+      'diff --git a/f.woff2 b/f.woff2',
+      'Binary files /dev/null and b/f.woff2 differ',
+      '',
+    ].join('\n')
+    expect(splitPatch(patch, 'fallback').map((p) => p.path)).toEqual(['docs/amb\ttab ó.md', 'gone.txt', 'with space.txt', 'fallback'])
+    expect(splitPatch(patch, 'fallback').map((p) => p.text).join('')).toBe(patch)
   })
 })

@@ -1,0 +1,84 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { login } from '../helpers/login'
+import { cleanupTestUser, seedTestUser, testClientUser } from '../helpers/seedUser'
+
+// The panel's shell on the engine's screens: our sidebar replaces the engine's navigation, the theme switch is the engine's
+// theme state, and on a phone the sidebar folds into a panel opened from the header. Selectors are test ids and hrefs: the
+// panel follows the account's language and Playwright browses in English.
+const sidebar = (page: Page) => page.getByTestId('panel-sidebar')
+const column = (page: Page) => page.locator('aside.nav')
+
+test.describe('panel shell', () => {
+  test.beforeAll(async () => {
+    await seedTestUser(testClientUser)
+  })
+
+  test.afterAll(async () => {
+    await cleanupTestUser(testClientUser)
+  })
+
+  test('the sidebar is on the dashboard, the pages list, a page editor and the media list', async ({ page }) => {
+    await login({ page, user: testClientUser })
+    await expect(sidebar(page)).toBeVisible()
+    await expect(column(page)).not.toHaveAttribute('inert')
+
+    await page.goto('/admin/collections/pages')
+    await expect(sidebar(page)).toBeVisible()
+    await expect(sidebar(page).locator('a[href="/admin/collections/pages"]')).toHaveAttribute('aria-current', 'page')
+
+    const firstPage = page.locator('table tbody tr').first().locator('a').first()
+    await firstPage.click()
+    await page.waitForURL(/\/admin\/collections\/pages\/\d+/)
+    await expect(page.locator('input[name="title"]')).toBeVisible()
+    await expect(sidebar(page)).toBeVisible()
+    await expect(sidebar(page).locator('a[href="/admin/collections/pages"]')).toHaveAttribute('aria-current', 'page')
+
+    await page.goto('/admin/collections/media')
+    await expect(sidebar(page)).toBeVisible()
+    await expect(sidebar(page).locator('a[href="/admin/collections/media"]')).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('the theme switch sets the engine theme, and it survives a reload', async ({ page }) => {
+    await login({ page, user: testClientUser })
+    await sidebar(page).getByTestId('theme-dark').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(sidebar(page).getByTestId('theme-dark')).toHaveAttribute('data-state', 'on')
+
+    await sidebar(page).getByTestId('theme-light').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  })
+
+  test('signs out from the sidebar', async ({ page }) => {
+    await login({ page, user: testClientUser })
+    await sidebar(page).getByTestId('panel-logout').click()
+    await page.waitForURL(/\/admin\/login/)
+    await expect(page.locator('#field-email')).toBeVisible()
+    // Signed out for real: the panel sends back to the sign-in page.
+    await page.goto('/admin')
+    await expect(page).toHaveURL(/\/admin\/login/)
+  })
+
+  test('at 390px the sidebar folds away and opens and closes from the header', async ({ page }) => {
+    await page.setViewportSize({ height: 844, width: 390 })
+    await login({ page, user: testClientUser })
+    // Closed, the engine's column is transparent and inert (it does not leave the viewport).
+    await expect(column(page)).toHaveAttribute('inert')
+    await expect(column(page)).toHaveCSS('opacity', '0')
+    const pages = sidebar(page).locator('a[href="/admin/collections/pages"]')
+
+    // The engine header's menu button: the only toggle, ours or theirs.
+    await page.locator('.app-header__mobile-nav-toggler').click()
+    await expect(column(page)).not.toHaveAttribute('inert')
+    await expect(column(page)).toHaveCSS('opacity', '1')
+    await expect(pages).toBeInViewport()
+
+    await column(page).getByRole('button', { name: 'Close the menu' }).click()
+    await expect(column(page)).toHaveAttribute('inert')
+    await expect(column(page)).toHaveCSS('opacity', '0')
+  })
+})

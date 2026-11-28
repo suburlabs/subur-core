@@ -2,7 +2,15 @@ import config from '../fixtures/app/src/payload.config.js'
 import { Forbidden, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { isSuperAdmin, isSuperAdminOrSelf, isSuperAdminUser } from '../../src/access/roles.js'
+import {
+  isOwnerOrSuperAdmin,
+  isOwnerUser,
+  isSuperAdmin,
+  isSuperAdminUser,
+  isTeam,
+  isTeamUser,
+} from '../../src/access/roles.js'
+import { manageUsers, readOrUpdateUsers } from '../../src/collections/Users/access.js'
 
 const args = (user: unknown) => ({ req: { user } }) as never
 
@@ -19,16 +27,42 @@ describe('funciones de acceso por rol', () => {
     expect(isSuperAdmin(args(null))).toBe(false)
   })
 
-  it('isSuperAdminOrSelf limita al administrador a su propio documento', () => {
-    expect(isSuperAdminOrSelf(args({ id: 1, role: 'superadmin' }))).toBe(true)
-    expect(isSuperAdminOrSelf(args({ id: 2, role: 'admin' }))).toEqual({ id: { equals: 2 } })
-    expect(isSuperAdminOrSelf(args(null))).toBe(false)
+  it('recognises the owner and the team', () => {
+    expect(isOwnerUser({ role: 'admin' })).toBe(true)
+    expect(isOwnerUser({ role: 'member' })).toBe(false)
+    expect(isOwnerUser({ role: 'superadmin' })).toBe(false)
+    expect(isOwnerUser(null)).toBe(false)
+    for (const role of ['admin', 'member', 'superadmin']) expect(isTeamUser({ role }), role).toBe(true)
+    expect(isTeamUser({ role: 'visitor' })).toBe(false)
+    expect(isTeamUser({ role: null })).toBe(false)
+    expect(isTeamUser(undefined)).toBe(false)
+  })
+
+  it('isTeam lets in the whole team; isOwnerOrSuperAdmin only the owner and the superadmin', () => {
+    expect(isTeam(args({ id: 3, role: 'member' }))).toBe(true)
+    expect(isTeam(args(null))).toBe(false)
+    expect(isOwnerOrSuperAdmin(args({ id: 1, role: 'superadmin' }))).toBe(true)
+    expect(isOwnerOrSuperAdmin(args({ id: 2, role: 'admin' }))).toBe(true)
+    expect(isOwnerOrSuperAdmin(args({ id: 3, role: 'member' }))).toBe(false)
+    expect(isOwnerOrSuperAdmin(args(null))).toBe(false)
+  })
+
+  it('users access: owners never reach superadmins, members only themselves', () => {
+    const notSuperAdmin = { role: { not_equals: 'superadmin' } }
+    expect(readOrUpdateUsers(args({ id: 1, role: 'superadmin' }))).toBe(true)
+    expect(readOrUpdateUsers(args({ id: 2, role: 'admin' }))).toEqual(notSuperAdmin)
+    expect(readOrUpdateUsers(args({ id: 3, role: 'member' }))).toEqual({ id: { equals: 3 } })
+    expect(readOrUpdateUsers(args(null))).toBe(false)
+    expect(manageUsers(args({ id: 1, role: 'superadmin' }))).toBe(true)
+    expect(manageUsers(args({ id: 2, role: 'admin' }))).toEqual(notSuperAdmin)
+    expect(manageUsers(args({ id: 3, role: 'member' }))).toBe(false)
+    expect(manageUsers(args(null))).toBe(false)
   })
 })
 
 describe('colección de usuarios', () => {
   let payload: Payload
-  const emails = ['f1-super-a@subur.dev', 'f1-super-b@subur.dev', 'f1-client@subur.dev']
+  const emails = ['f1-super-a@subur.dev', 'f1-super-b@subur.dev', 'f1-member@subur.dev']
   const ids: Record<string, number> = {}
 
   beforeAll(async () => {
@@ -37,7 +71,7 @@ describe('colección de usuarios', () => {
     for (const [email, role] of [
       [emails[0], 'superadmin'],
       [emails[1], 'superadmin'],
-      [emails[2], 'admin'],
+      [emails[2], 'member'],
     ] as const) {
       const user = await payload.create({
         collection: 'users',
@@ -62,19 +96,19 @@ describe('colección de usuarios', () => {
     await payload.delete({ collection: 'users', id: user.id })
   })
 
-  it('el administrador solo se lee a sí mismo', async () => {
-    const client = await payload.findByID({ collection: 'users', id: ids[emails[2]] })
+  it('a team member only reads itself', async () => {
+    const member = await payload.findByID({ collection: 'users', id: ids[emails[2]] })
     const result = await payload.find({
       collection: 'users',
       overrideAccess: false,
-      user: { ...client, collection: 'users' },
+      user: { ...member, collection: 'users' },
     })
     expect(result.docs.map((doc) => doc.email)).toEqual([emails[2]])
   })
 
-  it('el administrador no puede crear usuarios ni cambiar su rol', async () => {
-    const client = await payload.findByID({ collection: 'users', id: ids[emails[2]] })
-    const user = { ...client, collection: 'users' as const }
+  it('a team member cannot create users nor change its role', async () => {
+    const member = await payload.findByID({ collection: 'users', id: ids[emails[2]] })
+    const user = { ...member, collection: 'users' as const }
 
     await expect(
       payload.create({
@@ -85,23 +119,34 @@ describe('colección de usuarios', () => {
       }),
     ).rejects.toThrow(Forbidden)
 
+    // A role change fails outright rather than being dropped (`guardTeamChanges`).
+    await expect(
+      payload.update({
+        collection: 'users',
+        data: { name: 'Nombre nuevo', role: 'superadmin' },
+        id: member.id,
+        overrideAccess: false,
+        user,
+      }),
+    ).rejects.toThrow(Forbidden)
+
     const updated = await payload.update({
       collection: 'users',
-      data: { name: 'Nombre nuevo', role: 'superadmin' },
-      id: client.id,
+      data: { name: 'Nombre nuevo' },
+      id: member.id,
       overrideAccess: false,
       user,
     })
     expect(updated.name).toBe('Nombre nuevo')
-    expect(updated.role).toBe('admin')
+    expect(updated.role).toBe('member')
   })
 
-  it('el administrador no puede actualizar ni borrar documentos ajenos, ni borrar el suyo propio', async () => {
-    const client = await payload.findByID({ collection: 'users', id: ids[emails[2]] })
-    const user = { ...client, collection: 'users' as const }
+  it('a team member cannot update or delete other documents, nor delete its own', async () => {
+    const member = await payload.findByID({ collection: 'users', id: ids[emails[2]] })
+    const user = { ...member, collection: 'users' as const }
 
-    // Actualizar el documento de otro usuario: `isSuperAdminOrSelf` responde con una
-    // restricción `where` que excluye el documento ajeno; el CMS responde con Forbidden.
+    // Updating someone else's document: `readOrUpdateUsers` answers with a `where`
+    // constraint that leaves it out; the engine answers Forbidden.
     await expect(
       payload.update({
         collection: 'users',
@@ -112,16 +157,15 @@ describe('colección de usuarios', () => {
       }),
     ).rejects.toThrow(Forbidden)
 
-    // Borrar el documento de otro usuario: `delete` exige `isSuperAdmin`, que responde
-    // `false` sin más; el CMS responde con Forbidden antes de buscar el documento.
+    // Deleting someone else's document: `manageUsers` answers `false` for a member;
+    // the engine answers Forbidden before looking the document up.
     await expect(
       payload.delete({ collection: 'users', id: ids[emails[0]], overrideAccess: false, user }),
     ).rejects.toThrow(Forbidden)
 
-    // Borrar el propio documento: `delete` es solo para el superadministrador, así que
-    // tampoco el administrador puede borrarse a sí mismo. También Forbidden.
+    // Deleting its own document: a member deletes nobody, itself included. Forbidden too.
     await expect(
-      payload.delete({ collection: 'users', id: client.id, overrideAccess: false, user }),
+      payload.delete({ collection: 'users', id: member.id, overrideAccess: false, user }),
     ).rejects.toThrow(Forbidden)
   })
 
