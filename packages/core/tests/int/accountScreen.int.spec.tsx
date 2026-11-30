@@ -5,8 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi }
 
 import { type AccountActions, createAccountActions, PanelActionError } from '../../src/panel/client/actions.js'
 import type { AccountData } from '../../src/panel/data/account.js'
-import { panelStrings } from '../../src/panel/i18n/strings.js'
-import { AccountScreen } from '../../src/panel/screens/AccountScreen.js'
+import { fill, panelStrings } from '../../src/panel/i18n/strings.js'
+import { AccountScreen, PASSWORD_MIN_LENGTH } from '../../src/panel/screens/AccountScreen.js'
 import { type PanelNotifier, PanelNotifierContext } from '../../src/panel/screens/notify.js'
 import { ThemeToggle } from '../../src/panel/shell/ThemeToggle.js'
 
@@ -51,21 +51,21 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-const show = (data: AccountData = DATA, themeToggle: ReactNode = <ThemeToggle toDark={ca.themeToDark} toLight={ca.themeToLight} />) =>
-  render(
-    <PanelNotifierContext.Provider value={notify}>
-      <AccountScreen
-        actions={mock}
-        data={data}
-        languageCookie="subur-lng"
-        loginHref="/admin/login"
-        onChanged={onChanged}
-        onSignedOut={onSignedOut}
-        strings={ca}
-        themeToggle={themeToggle}
-      />
-    </PanelNotifierContext.Provider>,
-  )
+const screenOf = (data: AccountData = DATA, themeToggle: ReactNode = <ThemeToggle toDark={ca.themeToDark} toLight={ca.themeToLight} />) => (
+  <PanelNotifierContext.Provider value={notify}>
+    <AccountScreen
+      actions={mock}
+      data={data}
+      languageCookie="subur-lng"
+      loginHref="/admin/login"
+      onChanged={onChanged}
+      onSignedOut={onSignedOut}
+      strings={ca}
+      themeToggle={themeToggle}
+    />
+  </PanelNotifierContext.Provider>
+)
+const show = (data?: AccountData) => render(screenOf(data))
 
 const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement
 const type = (label: string, value: string) => fireEvent.change(input(label), { target: { value } })
@@ -122,6 +122,16 @@ describe('account screen', () => {
     expect((save as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('after a save, the email field shows what the server stored (trimmed, in lower case)', async () => {
+    const view = show()
+    type(ca.accountEmail, ' Marta.Nova@Exemple.TEST ')
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    // The reload brings the account as the engine stored it; the card takes it, as the sidebar does.
+    view.rerender(screenOf({ ...DATA, email: 'marta.nova@exemple.test' }))
+    expect(input(ca.accountEmail).value).toBe('marta.nova@exemple.test')
+  })
+
   it('shows the server message when a save is refused', async () => {
     mock.saveProfile.mockRejectedValue(new PanelActionError('La demo no desa canvis', 403))
     show()
@@ -158,6 +168,34 @@ describe('account screen', () => {
     expect(mock.changePassword).not.toHaveBeenCalled()
   })
 
+  it(`asks for at least ${PASSWORD_MIN_LENGTH} characters, says so under the field at all times, and sends from that length`, async () => {
+    show()
+    expect(PASSWORD_MIN_LENGTH).toBe(10)
+    const hint = screen.getByText(fill(ca.accountPasswordHint, { min: PASSWORD_MIN_LENGTH }))
+    expect(input(ca.accountNewPassword).getAttribute('aria-describedby')?.split(' ')).toContain(hint.id)
+
+    const nine = 'a'.repeat(PASSWORD_MIN_LENGTH - 1)
+    type(ca.accountNewPassword, nine)
+    type(ca.accountRepeatPassword, nine)
+    fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
+    const message = await screen.findByText(fill(ca.accountPasswordTooShort, { min: PASSWORD_MIN_LENGTH }))
+    expect(input(ca.accountNewPassword).getAttribute('aria-invalid')).toBe('true')
+    // The rule stays said next to the error, and both describe the field.
+    expect(input(ca.accountNewPassword).getAttribute('aria-describedby')?.split(' ')).toEqual(expect.arrayContaining([hint.id, message.id]))
+    expect(mock.changePassword).not.toHaveBeenCalled()
+
+    const ten = 'a'.repeat(PASSWORD_MIN_LENGTH)
+    type(ca.accountNewPassword, ten)
+    type(ca.accountRepeatPassword, ten)
+    fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
+    await waitFor(() => expect(mock.changePassword).toHaveBeenCalledWith(ten))
+  })
+
+  it('says that a new password does not sign out the other devices, and what does', () => {
+    show()
+    expect(within(screen.getByTestId('account-security')).getByText(fill(ca.accountPasswordOtherDevices, { action: ca.accountSignOutEverywhere }))).toBeTruthy()
+  })
+
   it('changes the password, then empties both fields and confirms with a toast', async () => {
     show()
     type(ca.accountNewPassword, 'una-de-nova')
@@ -172,12 +210,12 @@ describe('account screen', () => {
   it('a refused password shows the server message on the field and keeps what was typed', async () => {
     mock.changePassword.mockRejectedValue(new PanelActionError('El camp no és vàlid: contrasenya', 400, { message: 'Massa curta', path: 'password' }))
     show()
-    type(ca.accountNewPassword, 'ab')
-    type(ca.accountRepeatPassword, 'ab')
+    type(ca.accountNewPassword, 'prou-llarga-1')
+    type(ca.accountRepeatPassword, 'prou-llarga-1')
     fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
     expect(await screen.findByText('Massa curta')).toBeTruthy()
     expect(input(ca.accountNewPassword).getAttribute('aria-invalid')).toBe('true')
-    expect(input(ca.accountNewPassword).value).toBe('ab')
+    expect(input(ca.accountNewPassword).value).toBe('prou-llarga-1')
     expect(notify.success).not.toHaveBeenCalled()
   })
 
@@ -214,6 +252,15 @@ describe('account screen', () => {
     await waitFor(() => expect(mock.setLanguage).toHaveBeenCalledWith('en'))
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(notify.success).toHaveBeenCalledWith(panelStrings.en.accountLanguageSaved)
+  })
+
+  it('each language’s confirmation names it with the word its option shows', () => {
+    show()
+    const group = screen.getByRole('radiogroup', { name: ca.accountLanguage })
+    for (const radio of within(group).getAllByRole('radio')) {
+      const locale = radio.getAttribute('lang') as keyof typeof panelStrings
+      expect(panelStrings[locale].accountLanguageSaved.toLowerCase(), locale).toContain(radio.textContent!.toLowerCase())
+    }
   })
 })
 

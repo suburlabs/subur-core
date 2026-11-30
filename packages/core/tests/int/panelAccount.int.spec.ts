@@ -125,16 +125,37 @@ describe('own account actions', () => {
     expect(await reload(member.id)).toMatchObject({ name: 'Sense rol', role: 'member' })
   })
 
-  it('a member cannot reach another account through saveProfile', async () => {
+  it('a member cannot write another account, and an owner cannot write a superadmin’s', async () => {
     const token = await tokenFor(member.email)
     const before = await reload(colleague.id)
     const failure = await failureOf(accountActions(token, colleague.id).saveProfile({ email: `${PREFIX}taken@subur.dev`, name: 'Intrusa' }))
     expect([403, 404]).toContain(failure.status)
     expect(await reload(colleague.id)).toMatchObject({ email: before.email, name: before.name })
-    // Nor the superadmin's, which an owner cannot see either.
+    // An owner cannot see a superadmin, so cannot write one either.
     const ownerFailure = await failureOf(accountActions(await tokenFor(owner.email), superadmin.id).saveProfile({ email: superadmin.email, name: 'Intrusa' }))
     expect([403, 404]).toContain(ownerFailure.status)
     expect((await reload(superadmin.id)).name).toBe(superadmin.name)
+  })
+
+  it('phase-1 team rule: an owner may write a member’s name, email and password over REST (only the role is guarded)', async () => {
+    // The users access lets an owner update every user but a superadmin, and only `role` has field access. This is the
+    // team rule of phase 1, not something the own account screen offers: its actions only ever carry the session user's
+    // id (see `AccountView`). Whether owners keep this power is an open product decision; this test pins what is true.
+    const target = await make('member', 'managed')
+    const ownerToken = await tokenFor(owner.email)
+    const nextEmail = `${PREFIX}managed-moved-${sequence}@subur.dev`
+    const nextPassword = 'posada-per-una-propietaria'
+    const res = await api(`/users/${target.id}`, {
+      body: JSON.stringify({ email: nextEmail, name: 'Posat per la propietària', password: nextPassword }),
+      method: 'PATCH',
+      token: ownerToken,
+    })
+    expect(res.status).toBe(200)
+    expect(await reload(target.id)).toMatchObject({ email: nextEmail, name: 'Posat per la propietària', role: 'member' })
+    await expect(tokenFor(nextEmail)).rejects.toThrow()
+    expect(await tokenFor(nextEmail, nextPassword)).toBeTruthy()
+    // The role stays guarded: an owner may set a member's role from the team screen, never to superadmin.
+    expect((await api(`/users/${target.id}`, { body: JSON.stringify({ role: 'superadmin' }), method: 'PATCH', token: ownerToken })).status).toBe(403)
   })
 
   it('an email already in use is refused on the email field, and nothing changes', async () => {
@@ -220,12 +241,15 @@ describe('the account view', () => {
     expect(failure?.digest).toMatch(/^NEXT_REDIRECT;\w+;\/admin\/account;/)
   })
 
-  it('owners and members get their own account, nobody else’s', async () => {
+  it('hands owners and members the account of the session’s user: the only id the screen’s actions are built with', async () => {
     for (const user of [owner, member]) {
       const frame = await AccountView(viewOf(user))
       const screen = (frame.props as { children: ReactElement }).children
       expect(isValidElement(screen)).toBe(true)
-      expect((screen.props as { data: { id: number } }).data.id).toBe(user.id)
+      // No `actions` prop: the screen builds them from `data.id`, which is the signed-in user's own id.
+      const props = screen.props as { actions?: unknown; data: { email: string; id: number } }
+      expect(props.actions).toBeUndefined()
+      expect(props.data).toMatchObject({ email: user.email, id: user.id })
     }
   })
 })

@@ -88,6 +88,10 @@ const demoGlobalGuard: GlobalBeforeOperationHook = ({ args, operation, overrideA
  * `beforeOperation`, but it runs `afterLogout` before it removes any session, so the refusal is here. Over REST it is
  * the `allSessions=true` query; over GraphQL the hook cannot see the argument, so a visitor's GraphQL sign-out is refused
  * whole (the panel signs out over REST). Signing out of one's own session keeps working.
+ *
+ * Its limit: the hook receives the request, not the operation's arguments. A server-side caller of the engine's logout
+ * operation that passes `allSessions` itself (rather than through the REST query) is not seen; nothing of ours makes
+ * that call.
  */
 const demoLogoutGuard: CollectionAfterLogoutHook = ({ req }) => {
   if (!isRestricted(req)) return

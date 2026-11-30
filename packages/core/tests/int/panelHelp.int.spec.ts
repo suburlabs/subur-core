@@ -64,7 +64,8 @@ describe('help guides', () => {
   it('the guides name the buttons of the panel’s own screens with the screens’ own strings', () => {
     const named: Partial<Record<(typeof GUIDE_SLUGS)[number], PanelKey[]>> = {
       'answer-a-contact': ['navContacts', 'contactsTabTodo', 'contactAdvance', 'contactStatusContacted', 'contactNoteLabel', 'contactNoteAdd', 'contactFollowUp', 'contactSave'],
-      'change-panel-language': ['navAccount'],
+      // The own account screen («El meu compte»), where the language is under the preferences.
+      'change-panel-language': ['navAccount', 'accountPreferences', 'accountLanguage'],
       'edit-a-page': ['navPages'],
       'invite-someone': ['navTeam', 'teamInvite', 'teamRoleMember', 'teamRoleAdmin', 'teamInviteSend', 'teamCopy'],
       'upload-an-image': ['navMedia'],
@@ -76,7 +77,6 @@ describe('help guides', () => {
 
   it('the guides name the labels of the engine’s screens as the engine shows them', () => {
     const named: Partial<Record<(typeof GUIDE_SLUGS)[number], (keyof (typeof SCREEN_LABELS)['ca'])[]>> = {
-      'change-panel-language': ['settings', 'language'],
       'edit-a-page': ['content', 'locale', 'publishChanges'],
       'upload-an-image': ['createNew', 'selectFile', 'altText', 'save'],
     }
@@ -102,7 +102,17 @@ describe('help guides', () => {
     for (const l of LOCALES) {
       expect(SCREEN_LABELS[l].altText, l).toBe(alt.label[l])
       expect(SCREEN_LABELS[l].content, l).toBe(tabs.tabs[0]!.label[l])
-      expect(SCREEN_LABELS[l].settings, l).toBe(adminTranslations[l].general.payloadSettings)
+    }
+  })
+
+  it('the language guide leads to the own account screen, not to the engine’s settings', () => {
+    for (const l of LOCALES) {
+      const text = textOf(guide(l, 'change-panel-language'))
+      expect(text, l).not.toContain(adminTranslations[l].general.payloadSettings)
+      // The steps quote the screen's own strings, in the order the screen shows them.
+      const s = panelStrings[l]
+      expect(text.indexOf(s.navAccount), l).toBeLessThan(text.indexOf(s.accountPreferences))
+      expect(text.indexOf(s.accountPreferences), l).toBeLessThan(text.indexOf(s.accountLanguage))
     }
   })
 

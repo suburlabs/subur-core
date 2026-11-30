@@ -126,6 +126,24 @@ describe('account actions', () => {
     expect(lastCall().init.method).toBe('POST')
     expect(lastCall().init.body).toBeUndefined()
   })
+
+  it('every request targets the account the actions were built for, and no other', async () => {
+    const forId = async (id: number) => {
+      fetchMock.mockClear()
+      const actions = createAccountActions({ id, languageCookie: 'subur-lng' }, fetchMock as unknown as typeof fetch)
+      await actions.saveProfile({ email: 'eva@prova.example', name: 'Eva' })
+      await actions.changePassword('nova-i-llarga')
+      await actions.signOutEverywhere()
+      return fetchMock.mock.calls.map(([url, init]) => ({ body: String((init as RequestInit).body ?? ''), url: String(url) }))
+    }
+    for (const id of [7, 41]) {
+      const calls = await forId(id)
+      expect(calls).toHaveLength(3)
+      // The writes name only this id; the sign-out names no id at all, it acts on the session that sends it.
+      expect(calls.map((call) => call.url)).toEqual([`/api/users/${id}`, `/api/users/${id}`, '/api/users/logout?allSessions=true'])
+      for (const { body } of calls) expect(body).not.toMatch(/"id"|"role"|"user"/)
+    }
+  })
 })
 
 describe('errors', () => {

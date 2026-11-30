@@ -57,6 +57,9 @@ const LANGUAGES: readonly { locale: PanelLocale; name: string }[] = [
 
 const ROLE_KEYS = { admin: 'teamRoleAdmin', member: 'teamRoleMember' } as const
 
+/** The shortest new password the screen sends. The engine's own rule is looser (3); this one is the panel's. */
+export const PASSWORD_MIN_LENGTH = 10
+
 const isLocale = (value: string): value is PanelLocale => LANGUAGES.some((language) => language.locale === value)
 
 /** The field a refusal names, when it is one of `paths`. */
@@ -67,6 +70,7 @@ const fieldOf = (failure: unknown, paths: readonly string[]): PanelFieldError | 
  * «El meu compte», for owners and members: the profile (name and email), the panel's preferences (language and theme)
  * and the security of the account (a new password, signing out everywhere). The role is shown, never offered: nobody
  * changes their own. The server decides every write; its refusal shows here with its message, on the field it names.
+ * Every write is built for `data.id`, which the view takes from the signed-in user's session (`AccountView`).
  */
 export function AccountScreen({
   actions: given,
@@ -89,7 +93,9 @@ export function AccountScreen({
         <ScreenHeader lead={strings.accountLead} title={strings.navAccount} />
         {/* One column at a readable width: a form does not stretch across the screen. */}
         <div className="flex w-full max-w-2xl flex-col gap-4">
-          <ProfileCard data={data} onChanged={onChanged} saveProfile={actions.saveProfile} strings={strings} />
+          {/* Keyed by what the server stored: after a save and its reload the fields show the engine's values (it trims
+              and lower-cases the email), as the sidebar does. A refused save changes nothing, so what was typed stays. */}
+          <ProfileCard data={data} key={JSON.stringify([data.name, data.email])} onChanged={onChanged} saveProfile={actions.saveProfile} strings={strings} />
           <PreferencesCard language={data.language} onChanged={onChanged} setLanguage={actions.setLanguage} strings={strings} themeToggle={themeToggle} />
           <SecurityCard actions={actions} onSignedOut={onSignedOut} strings={strings} />
         </div>
@@ -299,9 +305,10 @@ function SecurityCard({ actions, onSignedOut, strings }: { actions: AccountActio
     event.preventDefault()
     if (busy) return
     setError(null)
-    setPasswordError(next === '' ? strings.accountPasswordNeeded : null)
-    setRepeatError(next !== '' && repeat !== next ? strings.accountPasswordMismatch : null)
-    if (next === '' || repeat !== next) return
+    const tooShort = next.length < PASSWORD_MIN_LENGTH
+    setPasswordError(next === '' ? strings.accountPasswordNeeded : tooShort ? fill(strings.accountPasswordTooShort, { min: PASSWORD_MIN_LENGTH }) : null)
+    setRepeatError(!tooShort && repeat !== next ? strings.accountPasswordMismatch : null)
+    if (tooShort || repeat !== next) return
     setBusy(true)
     try {
       await actions.changePassword(next)
@@ -337,7 +344,7 @@ function SecurityCard({ actions, onSignedOut, strings }: { actions: AccountActio
           <Field data-invalid={passwordError !== null || undefined}>
             <FieldLabel htmlFor={`${id}-password`}>{strings.accountNewPassword}</FieldLabel>
             <Input
-              aria-describedby={passwordError ? `${id}-password-error` : undefined}
+              aria-describedby={passwordError ? `${id}-password-hint ${id}-password-error` : `${id}-password-hint`}
               aria-invalid={passwordError !== null || undefined}
               autoComplete="new-password"
               data-testid="account-password"
@@ -346,6 +353,7 @@ function SecurityCard({ actions, onSignedOut, strings }: { actions: AccountActio
               type="password"
               value={next}
             />
+            <FieldDescription id={`${id}-password-hint`}>{fill(strings.accountPasswordHint, { min: PASSWORD_MIN_LENGTH })}</FieldDescription>
             {passwordError && <FieldError id={`${id}-password-error`}>{passwordError}</FieldError>}
           </Field>
           <Field data-invalid={repeatError !== null || undefined}>
@@ -367,10 +375,12 @@ function SecurityCard({ actions, onSignedOut, strings }: { actions: AccountActio
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <div>
+          {/* The button, and right under it what a new password does not do. */}
+          <div className="flex flex-col items-start gap-3">
             <Button data-testid="account-change-password" disabled={busy} type="submit" variant="outline">
               {strings.accountChangePassword}
             </Button>
+            <p className="text-sm text-muted-foreground">{fill(strings.accountPasswordOtherDevices, { action: strings.accountSignOutEverywhere })}</p>
           </div>
         </FieldGroup>
       </form>

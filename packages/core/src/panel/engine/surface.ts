@@ -100,7 +100,7 @@ export const ENGINE_SURFACE: {
     {
       name: 'own-account-writes',
       description:
-        "An owner or a member updates their own user by `PATCH /users/:id`: `name`, `email` (trimmed, lower case, unique, no verification) and `password` (only the new one, hashed and validated by the engine; the response never carries it). A refused field arrives as `errors[0].data.errors[0]` with its `path`. The JWT strategy re-reads the user by id, so a new email keeps the session.",
+        "The own account screen writes the signed-in user's document by `PATCH /users/:id`: `name`, `email` (trimmed, lower case, unique, no verification) and `password` (only the new one, hashed and validated by the engine, minimum 3; the response never carries it). A refused field arrives as `errors[0].data.errors[0]` with its `path`. The JWT strategy re-reads the user by id, so a new email keeps the session. What the users access allows is wider than the screen: a member writes only their own document, but an owner may write the name, email and password of any user but a superadmin (the phase-1 team rule; only `role` has field access).",
       test: 'packages/core/tests/int/panelAccount.int.spec.ts',
     },
     {

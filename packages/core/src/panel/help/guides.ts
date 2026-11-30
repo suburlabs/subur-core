@@ -1,4 +1,3 @@
-import { adminTranslations } from '../../i18n/adminTranslations.js'
 import { type PanelLocale, type PanelStrings, panelStrings } from '../i18n/strings.js'
 
 /** One short guide of the Help screen: what it is for and the steps, in order. */
@@ -21,8 +20,6 @@ export const GUIDE_SLUGS = [
 export const ENGINE_LABEL_KEYS = {
   /** The list's button that opens an empty form (Media). */
   createNew: 'general:createNew',
-  /** The panel language selector on the account screen. */
-  language: 'general:language',
   /** The content language selector in the header of a page's editor. */
   locale: 'general:locale',
   /** The main button of a page's editor (pages keep drafts, saved on their own). */
@@ -33,47 +30,40 @@ export const ENGINE_LABEL_KEYS = {
   selectFile: 'upload:selectFile',
 } as const
 
-type ScreenLabel = keyof typeof ENGINE_LABEL_KEYS | 'altText' | 'content' | 'settings'
+type ScreenLabel = keyof typeof ENGINE_LABEL_KEYS | 'altText' | 'content'
 
 /**
  * The labels the guides name on the engine's screens, as each language shows them: the engine's own (keys above) and the
- * project's labels on those screens — `altText` is the Media `alt` field (`collections/Media.ts`), `content` the first tab
- * of a page (`config/pages.ts`) and `settings` the account screen's heading (`i18n/adminTranslations.ts`). The test checks
- * every one against its source.
+ * project's labels on those screens — `altText` is the Media `alt` field (`collections/Media.ts`) and `content` the first
+ * tab of a page (`config/pages.ts`). The test checks every one against its source.
  */
 export const SCREEN_LABELS: Record<PanelLocale, Record<ScreenLabel, string>> = {
   ca: {
     altText: 'Text alternatiu',
     content: 'Contingut',
     createNew: 'Crear nou',
-    language: 'Idioma',
     locale: 'Idioma',
     publishChanges: 'Publicar canvis',
     save: 'Desa',
     selectFile: 'Selecciona un fitxer',
-    settings: adminTranslations.ca.general.payloadSettings,
   },
   en: {
     altText: 'Alternative text',
     content: 'Content',
     createNew: 'Create New',
-    language: 'Language',
     locale: 'Locale',
     publishChanges: 'Publish changes',
     save: 'Save',
     selectFile: 'Select a file',
-    settings: adminTranslations.en.general.payloadSettings,
   },
   es: {
     altText: 'Texto alternativo',
     content: 'Contenido',
     createNew: 'Crear',
-    language: 'Idioma',
     locale: 'Idioma',
     publishChanges: 'Publicar cambios',
     save: 'Guardar',
     selectFile: 'Selecciona un archivo',
-    settings: adminTranslations.es.general.payloadSettings,
   },
 }
 
@@ -141,8 +131,8 @@ const ca: Write = (s, l, q) => [
     intro: "Cada persona tria en quin idioma veu el panell. L'idioma de la web no canvia.",
     steps: [
       `Al menú, a baix, prem el teu nom, on diu ${q(s.navAccount)}.`,
-      `A ${q(l.settings)}, obre la llista ${q(l.language)}.`,
-      'Tria el teu idioma. El panell canvia de seguida.',
+      `A ${q(s.accountPreferences)}, busca ${q(s.accountLanguage)}.`,
+      'Tria el teu idioma. El panell canvia de seguida, en aquest navegador.',
     ],
   },
   {
@@ -213,8 +203,8 @@ const es: Write = (s, l, q) => [
     intro: 'Cada persona elige en qué idioma ve el panel. El idioma de la web no cambia.',
     steps: [
       `En el menú, abajo, pulsa tu nombre, donde pone ${q(s.navAccount)}.`,
-      `En ${q(l.settings)}, abre la lista ${q(l.language)}.`,
-      'Elige tu idioma. El panel cambia enseguida.',
+      `En ${q(s.accountPreferences)}, busca ${q(s.accountLanguage)}.`,
+      'Elige tu idioma. El panel cambia enseguida, en este navegador.',
     ],
   },
   {
@@ -285,8 +275,8 @@ const en: Write = (s, l, q) => [
     intro: 'Each person chooses the language they see the panel in. The site’s language does not change.',
     steps: [
       `In the menu, at the bottom, press your name, where it says ${q(s.navAccount)}.`,
-      `Under ${q(l.settings)}, open the ${q(l.language)} list.`,
-      'Choose your language. The panel switches straight away.',
+      `Under ${q(s.accountPreferences)}, find ${q(s.accountLanguage)}.`,
+      'Choose your language. The panel switches straight away, in this browser.',
     ],
   },
   {
