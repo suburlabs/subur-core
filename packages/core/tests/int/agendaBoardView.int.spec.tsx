@@ -80,11 +80,18 @@ describe('agenda board view', () => {
 
   it('says the closed columns hold the last 90 days and links them to the list', () => {
     show()
-    for (const status of ['won', 'lost'] as const) {
+    for (const [status, name] of [
+      ['won', ca.boardClosedAllWon],
+      ['lost', ca.boardClosedAllLost],
+    ] as const) {
       expect(within(column(status)).getByText(fill(ca.boardClosedWindow, { days: 90 }), { exact: false })).toBeTruthy()
-      expect(within(column(status)).getByRole('link', { name: ca.boardClosedAll }).getAttribute('href')).toBe('/admin/contacts?tab=closed')
+      // A short visible label, «Veure'ls tots», and a name that starts with it and says where it goes.
+      const link = within(column(status)).getByRole('link', { name })
+      expect(link.textContent).toBe(ca.boardClosedAll)
+      expect(name.startsWith(ca.boardClosedAll)).toBe(true)
+      expect(link.getAttribute('href')).toBe('/admin/contacts?tab=closed')
     }
-    expect(within(column('new')).queryByRole('link', { name: ca.boardClosedAll })).toBeNull()
+    expect(within(column('new')).queryByRole('link', { name: /Llista/ })).toBeNull()
   })
 
   it('warns when the board holds only the most recent cards', () => {
@@ -153,7 +160,51 @@ describe('agenda board view', () => {
     expect([count('new'), count('quoted')]).toEqual(['2', '1'])
     expect(notify.error).toHaveBeenCalledWith('No permès')
     expect(notify.success).not.toHaveBeenCalled()
-    expect(onChanged).not.toHaveBeenCalled()
+    // The server's state wins: the board reloads (a contact deleted elsewhere does not stay on screen).
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refusal that arrives after a newer move of the same card leaves the newer move in place', async () => {
+    let refuse: (reason: unknown) => void = () => {}
+    mock.setStatus.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject))).mockResolvedValueOnce(undefined)
+    show()
+    // First move: still saving.
+    await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusQuoted)
+    expect(inColumn('quoted', 1)).not.toBeNull()
+    // Second move of the same card: saved.
+    await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusWon)
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(mock.setStatus.mock.calls).toEqual([
+      [1, 'quoted'],
+      [1, 'won'],
+    ])
+    // Then the first one is refused: it is no longer the latest, so the card stays where the latest put it.
+    await act(async () => refuse(new PanelActionError('No permès', 403)))
+    expect(inColumn('won', 1)).not.toBeNull()
+    expect(inColumn('new', 1)).toBeNull()
+    expect(notify.error).toHaveBeenCalledWith('No permès')
+    // And the board reloads, so the server's state is the one shown.
+    expect(onChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('«Desfés» on an older toast of a card moved again since does nothing but reload', async () => {
+    show()
+    await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusQuoted)
+    await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1))
+    await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusWon)
+    await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(2))
+    expect(onChanged).toHaveBeenCalledTimes(2)
+
+    await act(async () => notify.success.mock.calls[0]?.[1]?.action?.onClick())
+    expect(mock.setStatus).toHaveBeenCalledTimes(2)
+    expect(inColumn('won', 1)).not.toBeNull()
+    expect(onChanged).toHaveBeenCalledTimes(3)
+    expect(notify.success).toHaveBeenCalledTimes(2)
+
+    // The latest toast's «Desfés» still undoes.
+    await act(async () => notify.success.mock.calls[1]?.[1]?.action?.onClick())
+    expect(mock.setStatus).toHaveBeenLastCalledWith(1, 'quoted')
+    expect(inColumn('quoted', 1)).not.toBeNull()
   })
 
   it('a refusal without a server message gives the generic one', async () => {

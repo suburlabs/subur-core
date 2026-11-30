@@ -195,6 +195,7 @@ export function AgendaBoardView({
                         <FrameDescription className="text-xs">
                           {fill(strings.boardClosedWindow, { days: board.closedWindowDays })} ·{' '}
                           <a
+                            aria-label={status === 'won' ? strings.boardClosedAllWon : strings.boardClosedAllLost}
                             className="font-medium text-panel-link underline-offset-4 hover:underline"
                             href={nav.href({ id: null, page: 1, query: '', tab: 'closed', view: 'list' })}
                             onClick={nav.follow({ id: null, page: 1, query: '', tab: 'closed', view: 'list' })}

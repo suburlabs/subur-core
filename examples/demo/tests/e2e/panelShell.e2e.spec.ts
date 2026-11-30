@@ -60,6 +60,19 @@ test.describe('panel shell', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   })
 
+  test("folding the sidebar narrows the engine's navigation column to the rail, and unfolding widens it back", async ({ page }) => {
+    await login({ page, user: testClientUser })
+    const fold = sidebar(page).getByTestId('sidebar-collapse')
+    const wide = (await column(page).boundingBox())!.width
+    await fold.click()
+    await expect(sidebar(page)).toHaveAttribute('data-collapsible', 'icon')
+    // The default template's grid sizes the column by `--nav-width`, which panel-engine.css narrows to the rail.
+    await expect.poll(async () => (await column(page).boundingBox())!.width).toBeLessThan(wide / 3)
+    await fold.click()
+    await expect(sidebar(page)).toHaveAttribute('data-collapsible', '')
+    await expect.poll(async () => (await column(page).boundingBox())!.width).toBe(wide)
+  })
+
   test('signs out from the sidebar', async ({ page }) => {
     await login({ page, user: testClientUser })
     await sidebar(page).getByTestId('panel-logout').click()

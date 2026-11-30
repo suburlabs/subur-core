@@ -16,6 +16,7 @@ import { Button } from '../ui/button.js'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from '../ui/item.js'
 import { cn } from '../../utilities/ui.js'
 import { BlockTitle } from './BlockTitle.js'
+import { CalendarDayList } from './CalendarDayList.js'
 import { calendarI18nOf, DATE_LOCALES, monthTitleOf } from './calendarLabels.js'
 import { type AgendaNav, contactFormatOf } from './contactFormat.js'
 import { StatusPill } from './StatusPill.js'
@@ -23,9 +24,10 @@ import { useUndoableMove } from './useUndoableMove.js'
 
 /** A follow-up is moved, never resized or drawn on an empty day. */
 const INTERACTIONS: Partial<EventCalendarInteractions> = { drag: true, resize: false, selectSlot: false }
-const VIEWS: CalendarView[] = ['month', 'agenda']
+const VIEWS: CalendarView[] = ['month']
 
-// Below this width the month's grid has no room for names: the calendar lists the month's follow-ups day by day instead.
+// Below this width the month's grid has no room for names: the month's follow-ups are listed day by day instead (our own
+// list: the stock agenda view writes its dates in English order).
 const PHONE = '(max-width: 767px)'
 const subscribePhone = (onChange: () => void) => {
   const query = window.matchMedia(PHONE)
@@ -39,11 +41,6 @@ const notPhone = () => false
 function monthAfter(month: string, delta: number): string {
   const [year, index] = month.split('-').map(Number) as [number, number]
   return new Date(Date.UTC(year, index - 1 + delta, 1)).toISOString().slice(0, 7)
-}
-
-const daysIn = (month: string): number => {
-  const [year, index] = month.split('-').map(Number) as [number, number]
-  return new Date(Date.UTC(year, index, 0)).getUTCDate()
 }
 
 /**
@@ -137,31 +134,33 @@ export function AgendaCalendarView({
               </nav>
             </FrameHeader>
             <FramePanel className="min-w-0">
-              <EventCalendar<ContactRow>
-                agendaDayCount={daysIn(month)}
-                className={cn(!phone && 'h-[36rem]')}
-                date={date}
-                enableShortcuts={false}
-                events={events}
-                i18n={i18n}
-                interactions={INTERACTIONS}
-                locale={DATE_LOCALES[locale]}
-                onEventClick={(occurrence) => nav.go({ id: Number(occurrence.eventId) })}
-                onEventUpdate={(update) => {
-                  const id = Number(update.event.id)
-                  const from = rows.find((row) => row.id === id)?.followUpOn
-                  const to = todayIn(PANEL_TIMEZONE, update.start)
-                  if (!from || from === to) return false
-                  void move(id, from, to)
-                }}
-                scrollMode={phone ? 'page' : 'contained'}
-                timeZone={PANEL_TIMEZONE}
-                view={phone ? 'agenda' : 'month'}
-                views={VIEWS}
-                weekStartsOn={1}
-              >
-                <EventCalendarContent />
-              </EventCalendar>
+              {phone ? (
+                <CalendarDayList locale={locale} month={month} nav={nav} rows={rows} strings={strings} today={todayIn(PANEL_TIMEZONE, new Date(now))} />
+              ) : (
+                <EventCalendar<ContactRow>
+                  className="h-[36rem]"
+                  date={date}
+                  enableShortcuts={false}
+                  events={events}
+                  i18n={i18n}
+                  interactions={INTERACTIONS}
+                  locale={DATE_LOCALES[locale]}
+                  onEventClick={(occurrence) => nav.go({ id: Number(occurrence.eventId) })}
+                  onEventUpdate={(update) => {
+                    const id = Number(update.event.id)
+                    const from = rows.find((row) => row.id === id)?.followUpOn
+                    const to = todayIn(PANEL_TIMEZONE, update.start)
+                    if (!from || from === to) return false
+                    void move(id, from, to)
+                  }}
+                  timeZone={PANEL_TIMEZONE}
+                  view="month"
+                  views={VIEWS}
+                  weekStartsOn={1}
+                >
+                  <EventCalendarContent />
+                </EventCalendar>
+              )}
             </FramePanel>
           </Frame>
           <p className="text-sm text-muted-foreground">{strings.calendarHint}</p>

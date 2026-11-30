@@ -148,12 +148,20 @@ test.describe('agenda views', () => {
     await expect(page).toHaveURL(/view=calendar.*id=\d+/)
   })
 
-  test('at 390px the calendar lists the month day by day', async ({ page }) => {
+  test('at 390px the calendar lists the month day by day, each day in English order, today marked', async ({ page }) => {
     await page.setViewportSize({ height: 844, width: 390 })
     await login({ page, user: member })
     await page.goto('/admin/contacts?view=calendar')
-    await expect(page.locator('[data-slot="event-calendar-agenda-view"]')).toBeVisible()
-    await expect(page.locator('[data-slot="event-calendar-event"]').filter({ hasText: 'Arnau Imaginari' })).toBeVisible()
+    const list = page.getByTestId('calendar-day-list')
+    await expect(list).toBeVisible()
+    // Arnau Imaginari's follow-up is seeded for today: its day heads the group, written as "Monday 30 November" is, marked today.
+    const today = todayIn(PANEL_TIMEZONE, new Date())
+    const dayName = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC', weekday: 'long' }).format(new Date(`${today}T12:00:00Z`))
+    const group = list.locator('section[aria-current="date"]')
+    await expect(group.getByRole('heading', { name: dayName })).toBeVisible()
+    await expect(group.getByText(en.calendarToday)).toBeVisible()
+    await group.getByRole('link', { name: 'Arnau Imaginari' }).click()
+    await expect(page.getByTestId('contact-detail').getByRole('heading', { name: 'Arnau Imaginari' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   })
 

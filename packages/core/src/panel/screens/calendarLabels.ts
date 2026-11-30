@@ -20,9 +20,9 @@ export function monthTitleOf(locale: PanelLocale, date: Date): string {
 }
 
 /**
- * The stock calendar's labels, formats and formatters in the panel's language, for what the month and the agenda views
- * show or announce. A follow-up is a day, so its "time" is the day itself (the chip shows none; its name and the drop
- * announcement say the day), and the agenda's time column says «Seguiment».
+ * The stock calendar's labels, formats and formatters in the panel's language, for what its month view shows or announces.
+ * A follow-up is a day, so its "time" is the day itself (the chip shows none; its name and the drop announcement say the
+ * day). At phone width the panel lists the month itself (`CalendarDayList`).
  */
 export function calendarI18nOf(locale: PanelLocale, strings: PanelStrings): EventCalendarI18nOverrides {
   const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: PANEL_TIMEZONE })

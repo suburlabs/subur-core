@@ -65,8 +65,22 @@ beforeEach(() => {
 afterEach(cleanup)
 
 const withNotifier = (children: ReactNode) => <PanelNotifierContext.Provider value={notify}>{children}</PanelNotifierContext.Provider>
-const show = (calendar: CalendarData = fullCalendar) =>
-  render(withNotifier(<AgendaCalendarView actions={mock} calendar={calendar} locale="ca" nav={nav} now={NOW} onChanged={onChanged} strings={ca} />))
+const show = (calendar: CalendarData = fullCalendar, locale: 'ca' | 'es' = 'ca') =>
+  render(
+    withNotifier(
+      <AgendaCalendarView actions={mock} calendar={calendar} locale={locale} nav={nav} now={NOW} onChanged={onChanged} strings={panelStrings[locale]} />,
+    ),
+  )
+
+/** A phone: the media query the calendar asks about matches. */
+function onPhone(): () => void {
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) =>
+    ({ ...original(query), addEventListener() {}, matches: query.includes('max-width'), removeEventListener() {} }) as MediaQueryList) as typeof window.matchMedia
+  return () => {
+    window.matchMedia = original
+  }
+}
 
 const props = () => calendarProps.current as CalendarProps
 const eventOf = (id: number) => props().events.find((event) => event.id === String(id)) as CalendarEvent
@@ -99,6 +113,38 @@ describe('agenda calendar view', () => {
     expect(eventOf(3).end.getTime()).toBe(startOfDay(MADRID, '2026-01-16').getTime())
     expect(screen.getByRole('button', { name: /^Contacte 3/ }).textContent).toBe('Contacte 3')
     expect(screen.getByText(fill(ca.calendarCount, { count: 1 }))).toBeTruthy()
+  })
+
+  it('on a phone lists the month day by day, each day named in the panel language and in its order', () => {
+    const restore = onPhone()
+    try {
+      show()
+      // The stock grid is not drawn at this width.
+      expect(calendarProps.current).toBeNull()
+      const list = within(screen.getByTestId('calendar-day-list'))
+      // Contacte 3 on Thursday 15 January; contact 7's day (29 December) is drawn on the grid but is not in the month.
+      expect(list.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['dijous, 15 de gener'])
+      expect(list.getByRole('link', { name: 'Contacte 3' }).getAttribute('href')).toBe('/admin/contacts?tab=all&view=calendar&month=2026-01&id=3')
+      expect(list.queryByRole('link', { name: 'Dídac Exemple' })).toBeNull()
+      // Today is marked.
+      const today = list.getByRole('heading', { name: 'dijous, 15 de gener' }).closest('[aria-current]')
+      expect(today?.getAttribute('aria-current')).toBe('date')
+      expect(within(today as HTMLElement).getByText(ca.calendarToday)).toBeTruthy()
+      // The open contacts without a date stay below.
+      expect(screen.getByTestId('calendar-undated')).toBeTruthy()
+      cleanup()
+
+      show(fullCalendar, 'es')
+      expect(within(screen.getByTestId('calendar-day-list')).getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+        'jueves, 15 de enero',
+      ])
+      cleanup()
+
+      show({ ...fullCalendar, events: [] })
+      expect(within(screen.getByTestId('calendar-day-list')).getByText(ca.calendarNoEvents)).toBeTruthy()
+    } finally {
+      restore()
+    }
   })
 
   it('changes month through the address', () => {
@@ -142,6 +188,18 @@ describe('agenda calendar view', () => {
     expect(dayOfEvent(3)).toBe('2026-01-15')
   })
 
+  it('a refusal that arrives after a newer drop of the same follow-up leaves the newer day in place', async () => {
+    let refuse: (reason: unknown) => void = () => {}
+    mock.setFollowUp.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject))).mockResolvedValueOnce(undefined)
+    show()
+    await drop(3, '2026-01-20')
+    await drop(3, '2026-01-22')
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    await act(async () => refuse(new PanelActionError('No permès', 403)))
+    expect(dayOfEvent(3)).toBe('2026-01-22')
+    expect(onChanged).toHaveBeenCalledTimes(2)
+  })
+
   it('a drop on the same day saves nothing', async () => {
     show()
     await drop(3, '2026-01-15')
@@ -159,6 +217,7 @@ describe('agenda calendar view', () => {
     expect(dayOfEvent(3)).toBe('2026-01-15')
     expect(notify.error).toHaveBeenCalledWith('No permès')
     expect(notify.success).not.toHaveBeenCalled()
-    expect(onChanged).not.toHaveBeenCalled()
+    // The server's state wins: the calendar reloads.
+    expect(onChanged).toHaveBeenCalledTimes(1)
   })
 })
