@@ -21,9 +21,10 @@ const ICONS = { down: TrendingDownIcon, flat: MinusIcon, up: TrendingUpIcon } as
  * One figure: what it counts (and over which period), the number with its change beside it, and exactly one line of
  * explanation below (spec 4.5). `valueNote` is a short word next to the number («hores», «de 14 tancats»). `trendGood`
  * says which direction is good (`down` for a bounce rate): only a change that way takes the positive tone, any other
- * stays neutral.
+ * stays neutral. `aside` sits after them on the number's line: a link to what the figure leads to, for instance.
  */
 export function StatCard({
+  aside,
   caption,
   icon,
   label,
@@ -34,6 +35,7 @@ export function StatCard({
   value,
   valueNote,
 }: {
+  aside?: ReactNode
   caption: ReactNode
   icon: ReactNode
   label: string
@@ -68,6 +70,7 @@ export function StatCard({
               {trend.text}
             </Badge>
           )}
+          {aside}
         </div>
         <CardDescription>{caption}</CardDescription>
       </CardContent>

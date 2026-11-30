@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { panelStrings } from '../../src/panel/i18n/strings.js'
-import { shareText, TREND_PERCENT_MIN_BASE, trendText } from '../../src/panel/screens/figureFormat.js'
+import { numberText, shareText, TREND_PERCENT_MIN_BASE, trendText } from '../../src/panel/screens/figureFormat.js'
 
 describe('trendText', () => {
   it('uses absolute differences on small bases', () => {
@@ -42,6 +42,15 @@ describe('trendText', () => {
     expect([panelStrings.ca.trendPoints, panelStrings.es.trendPoints, panelStrings.en.trendPoints]).toEqual(['punts', 'puntos', 'points'])
   })
 
+  it('writes one point in the singular', () => {
+    const ca = { pointWord: panelStrings.ca.trendPoint, pointsWord: panelStrings.ca.trendPoints, unit: 'points' } as const
+    expect(trendText({ current: 43.8, previous: 44.5 }, ca)).toEqual({ direction: 'down', text: '−1 punt' })
+    expect(trendText({ current: 45.2, previous: 44.5 }, ca)).toEqual({ direction: 'up', text: '+1 punt' })
+    expect(trendText({ current: 41.5, previous: 44.2 }, ca)).toEqual({ direction: 'down', text: '−3 punts' })
+    expect(trendText({ current: 44.4, previous: 44.5 }, ca)).toEqual({ direction: 'flat', text: '0 punts' })
+    expect([panelStrings.ca.trendPoint, panelStrings.es.trendPoint, panelStrings.en.trendPoint]).toEqual(['punt', 'punto', 'point'])
+  })
+
   it('writes a percentage the way the language does', () => {
     expect(trendText({ current: 312, previous: 279 }, { locale: 'ca' })?.text).toBe('+12 %')
     expect(trendText({ current: 312, previous: 279 }, { locale: 'es' })?.text).toBe('+12 %')
@@ -74,5 +83,21 @@ describe('shareText', () => {
   })
   it('has nothing to say on an empty base', () => {
     expect(shareText(0, 0, ca)).toBeNull()
+  })
+})
+
+describe('numberText', () => {
+  it('groups thousands the way the language does, from four digits', () => {
+    expect(numberText(1621, 'ca')).toBe('1.621')
+    expect(numberText(1621, 'es')).toBe('1.621')
+    expect(numberText(1621, 'en')).toBe('1,621')
+    expect(numberText(12345, 'en')).toBe('12,345')
+    expect(numberText(6, 'ca')).toBe('6')
+  })
+  it('keeps at most the decimals it is given, with the language\'s separator', () => {
+    expect(numberText(41.5, 'ca', 1)).toBe('41,5')
+    expect(numberText(41.5, 'en', 1)).toBe('41.5')
+    expect(numberText(41, 'ca', 1)).toBe('41')
+    expect(numberText(41.56, 'ca')).toBe('42')
   })
 })

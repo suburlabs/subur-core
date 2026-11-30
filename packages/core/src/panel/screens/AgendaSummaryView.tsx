@@ -1,7 +1,7 @@
 'use client'
 
 import { CircleCheckIcon, ClockIcon, InboxIcon, MailIcon, TimerIcon } from 'lucide-react'
-import { type JSX, lazy, type ReactNode, Suspense } from 'react'
+import type { JSX } from 'react'
 
 import { SANKEY_MIN } from '../data/constants.js'
 import type { AgendaSummary } from '../data/types.js'
@@ -9,37 +9,16 @@ import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { IconTile } from '../reui/icon-tile.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '../ui/card.js'
 import { Progress } from '../ui/progress.js'
-import { Skeleton } from '../ui/skeleton.js'
-import { cn } from '../../utilities/ui.js'
 import { ActivityList } from './ActivityList.js'
 import { BlockTitle } from './BlockTitle.js'
 import { ChartCard } from './ChartCard.js'
+import { AreaTrendChart, ChartSlot, FlowChart, StageFunnel } from './charts/lazy.js'
 import { CHANNELS, FUNNEL_STAGES } from './charts/palette.js'
 import { channelLabel, contactFormatOf } from './contactFormat.js'
-import { percentText, shareText, TREND_PERCENT_MIN_BASE, trendText } from './figureFormat.js'
+import { dayLabel, percentText, shareText, TREND_PERCENT_MIN_BASE, trendText } from './figureFormat.js'
+import { GridCell } from './GridCell.js'
 import { StatCard } from './StatCard.js'
 import { CONTACT_STATUSES, statusLabel } from './StatusPill.js'
-
-// The chart library loads only when a chart is drawn, never with the panel's first load.
-const AreaTrendChart = lazy(() => import('./charts/AreaTrendChart.js').then((m) => ({ default: m.AreaTrendChart })))
-const FlowChart = lazy(() => import('./charts/FlowChart.js').then((m) => ({ default: m.FlowChart })))
-const StageFunnel = lazy(() => import('./charts/StageFunnel.js').then((m) => ({ default: m.StageFunnel })))
-
-/** A placeholder the size of the chart it waits for, so nothing moves when the chart arrives. */
-function Lazy({ children, height }: { children: ReactNode; height: string }): JSX.Element {
-  return <Suspense fallback={<Skeleton className={cn('w-full', height)} data-testid="chart-loading" />}>{children}</Suspense>
-}
-
-/** A grid cell that stretches its card to the row's height. */
-function Cell({ children, className }: { children: ReactNode; className: string }): JSX.Element {
-  return <div className={cn('grid min-w-0 grid-cols-1', className)}>{children}</div>
-}
-
-/** `YYYY-MM-DD` (a calendar day) → «21 de set.». */
-const dayLabel = (locale: PanelLocale) => {
-  const format = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  return (day: string) => format.format(new Date(`${day}T00:00:00.000Z`))
-}
 
 /**
  * A duration in hours as a number and its unit, apart: minutes under an hour, hours (one decimal) under two days, days
@@ -80,7 +59,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
     // The screen's view region names it; this is its layout.
     <div className="@container" data-testid="agenda-summary">
       <div className="grid grid-cols-1 gap-4 @min-[560px]:grid-cols-2 @min-[1024px]:grid-cols-12">
-        <Cell className="@min-[1024px]:col-span-3">
+        <GridCell className="@min-[1024px]:col-span-3">
           <StatCard
             caption={figures.oldestTodoDay ? fill(strings.summaryTodoOldest, { date: day(figures.oldestTodoDay) }) : strings.summaryTodoNone}
             icon={<InboxIcon />}
@@ -89,8 +68,8 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             tone="warm"
             value={String(figures.todo)}
           />
-        </Cell>
-        <Cell className="@min-[1024px]:col-span-3">
+        </GridCell>
+        <GridCell className="@min-[1024px]:col-span-3">
           <StatCard
             caption={strings.summaryActiveHint}
             icon={<ClockIcon />}
@@ -98,8 +77,8 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             testId="summary-active"
             value={String(figures.active)}
           />
-        </Cell>
-        <Cell className="@min-[1024px]:col-span-3">
+        </GridCell>
+        <GridCell className="@min-[1024px]:col-span-3">
           <StatCard
             caption={figures.received7d.previous === null ? strings.summaryReceivedNoCompare : strings.summaryReceivedCompare}
             icon={<MailIcon />}
@@ -109,8 +88,8 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             trend={trendText(figures.received7d, { locale })}
             value={String(figures.received7d.current)}
           />
-        </Cell>
-        <Cell className="@min-[1024px]:col-span-3">
+        </GridCell>
+        <GridCell className="@min-[1024px]:col-span-3">
           <StatCard
             caption={strings.summaryWonHint}
             icon={<CircleCheckIcon />}
@@ -120,19 +99,19 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             value={String(figures.won90d.won)}
             valueNote={fill(strings.summaryWonOf, { count: figures.won90d.closed })}
           />
-        </Cell>
+        </GridCell>
 
-        <Cell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-7">
+        <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-7">
           <ChartCard
             chart={
               <div className="flex flex-col gap-2">
-                <Lazy height="h-56">
+                <ChartSlot height="h-56">
                   <AreaTrendChart
                     data={weekly.map((week) => ({ label: day(week.weekStart), value: week.count }))}
                     inProgressLabel={inProgress}
                     seriesLabel={strings.summaryContacts}
                   />
-                </Lazy>
+                </ChartSlot>
                 {current?.inProgress && (
                   <p className="text-xs text-muted-foreground">{fill(strings.summaryWeeklyInProgress, { date: day(current.weekStart) })}</p>
                 )}
@@ -148,13 +127,13 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             testId="summary-weekly"
             title={strings.summaryWeeklyTitle}
           />
-        </Cell>
-        <Cell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-5">
+        </GridCell>
+        <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-5">
           <ChartCard
             chart={
-              <Lazy height="h-52">
+              <ChartSlot height="h-52">
                 <StageFunnel funnel={funnel} locale={locale} strings={strings} />
-              </Lazy>
+              </ChartSlot>
             }
             lead={strings.summaryFunnelLead}
             strings={strings}
@@ -169,9 +148,9 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             testId="summary-funnel"
             title={strings.summaryFunnelTitle}
           />
-        </Cell>
+        </GridCell>
 
-        <Cell className="@min-[1024px]:col-span-4">
+        <GridCell className="@min-[1024px]:col-span-4">
           <ChartCard
             chart={
               <ul className="flex flex-col gap-3" data-testid="summary-channels">
@@ -201,11 +180,11 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             }}
             title={strings.summaryChannelsTitle}
           />
-        </Cell>
-        <Cell className="@min-[1024px]:col-span-4">
+        </GridCell>
+        <GridCell className="@min-[1024px]:col-span-4">
           <ResponseCard locale={locale} response={response} strings={strings} />
-        </Cell>
-        <Cell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-4">
+        </GridCell>
+        <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-4">
           <Card data-testid="summary-activity">
             <CardHeader>
               <BlockTitle>{strings.summaryActivityTitle}</BlockTitle>
@@ -219,15 +198,15 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
               )}
             </CardContent>
           </Card>
-        </Cell>
+        </GridCell>
 
-        <Cell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-12">
+        <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-12">
           {summary.flows ? (
             <ChartCard
               chart={
-                <Lazy height="h-64">
+                <ChartSlot height="h-64">
                   <FlowChart flows={summary.flows} strings={strings} title={strings.summaryFlowTitle} />
-                </Lazy>
+                </ChartSlot>
               }
               lead={strings.summaryFlowLead}
               strings={strings}
@@ -252,7 +231,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
               </CardContent>
             </Card>
           )}
-        </Cell>
+        </GridCell>
       </div>
     </div>
   )

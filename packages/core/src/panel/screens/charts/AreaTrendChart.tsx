@@ -76,7 +76,7 @@ export function AreaTrendChart({
         </defs>
         <CartesianGrid stroke="var(--border)" strokeDasharray="3 4" vertical={false} />
         <XAxis axisLine={false} dataKey="label" interval="preserveStartEnd" minTickGap={16} tickLine={false} tickMargin={8} />
-        <YAxis allowDecimals={false} axisLine={false} tickLine={false} tickMargin={4} width={28} />
+        <YAxis allowDecimals={false} axisLine={false} tickLine={false} tickMargin={4} width="auto" />
         <ChartTooltip
           content={(props) => <TrendTooltip {...props} inProgressLabel={inProgressLabel} seriesLabel={seriesLabel} />}
           cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '2 3' }}
