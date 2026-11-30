@@ -4,11 +4,10 @@ import type { PanelContext } from '../views/context.js'
 import { activityOf, countByStatus, readSummaryContacts } from './agenda.js'
 import { TAB_STATUSES, toRow } from './contacts.js'
 import { callerOf, readPeople } from './team.js'
-import { endOfDayStored, PANEL_TIMEZONE, todayIn } from './today.js'
+import { addDays, endOfDayStored, PANEL_TIMEZONE, startOfDay, todayIn } from './today.js'
 import type { HomeData } from './types.js'
 import { getWebFigures } from './web.js'
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const RECENT_PAGES = 5
 /** The most contacts the «to do today» list shows; the help's figures guide states it. */
 export const TODAY_LIMIT = 50
@@ -25,7 +24,8 @@ export async function getHomeData(ctx: PanelContext): Promise<HomeData> {
       { and: [{ status: { in: TAB_STATUSES.active } }, { followUpOn: { less_than_equal: dueBy } }] },
     ],
   }
-  const since = new Date(ctx.now.getTime() - 28 * DAY_MS).toISOString()
+  // The 28 Madrid calendar days ending today, as the web figures' daily series.
+  const since = startOfDay(PANEL_TIMEZONE, addDays(todayIn(PANEL_TIMEZONE, ctx.now), -27)).toISOString()
   const countWhere = (where: Where) => ctx.payload.count({ collection: 'contacts', where, ...access })
   const adminRoute = ctx.payload.config.routes.admin
   const adminBase = adminRoute === '/' ? '' : adminRoute
@@ -43,7 +43,7 @@ export async function getHomeData(ctx: PanelContext): Promise<HomeData> {
     countByStatus(ctx),
     countWhere({ createdAt: { greater_than_equal: since } }),
     countWhere({ and: [{ createdAt: { greater_than_equal: since } }, { channel: { equals: 'form' } }] }),
-    readSummaryContacts(ctx, { updatedAt: { exists: true } }, ACTIVITY_READ, '-updatedAt'),
+    readSummaryContacts(ctx, {}, ACTIVITY_READ, '-updatedAt'),
     ctx.payload.find({ collection: 'pages', depth: 0, limit: RECENT_PAGES, sort: '-updatedAt', ...access }),
     getWebFigures(ctx),
   ])

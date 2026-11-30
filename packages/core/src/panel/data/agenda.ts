@@ -117,18 +117,21 @@ export function summarize(contacts: SummaryContact[], byStatus: StatusCounts, no
     if (created >= sevenDaysAgo) received7d += 1
     else if (created >= fourteenDaysAgo) received7dBefore += 1
 
-    if (contact.channel === 'form' && created >= responseSince) {
-      const first = contact.history
-        .filter((line) => line.from !== null && line.from !== line.to)
-        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0]
+    // A contact whose first line is not `-> new` (one the upgrade backfilled) has no response time to measure: it is
+    // neither answered nor unanswered.
+    const ordered = [...contact.history].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    if (contact.channel === 'form' && created >= responseSince && ordered[0]?.to === 'new') {
+      const first = ordered.find((line) => line.from !== null && line.from !== line.to)
       if (first) hours.push(Math.max(0, Date.parse(first.at) - Date.parse(contact.createdAt)) / HOUR_MS)
       else unanswered += 1
     }
 
-    for (const line of contact.history) {
-      if ((line.to === 'won' || line.to === 'lost') && dayOf(line.at) >= wonSince) {
+    // A contact counts once, as closed, when it is closed now and its latest move into that status is in the window.
+    if (contact.status === 'won' || contact.status === 'lost') {
+      const closing = ordered.filter((line) => line.to === contact.status).at(-1)
+      if (closing && dayOf(closing.at) >= wonSince) {
         closed += 1
-        if (line.to === 'won') won += 1
+        if (contact.status === 'won') won += 1
       }
     }
 
@@ -200,12 +203,12 @@ export async function readSummaryContacts(
     followUpOn: dayOfStored(doc.followUpOn),
     history: (doc.history ?? []).map((line) => ({
       at: line.at,
-      by: people.actorName(line.by),
+      by: people.actorName(line.by) || null,
       from: (line.from as ContactStatus | null | undefined) ?? null,
       to: line.to as ContactStatus,
     })),
     id: doc.id,
-    name: doc.name ?? null,
+    name: doc.name || null,
     status: doc.status as ContactStatus,
   }))
 }

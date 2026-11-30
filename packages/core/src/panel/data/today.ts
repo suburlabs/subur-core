@@ -42,3 +42,14 @@ export function weekStartOf(day: string): string {
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay() // 0 is Sunday
   return addDays(day, -((weekday + 6) % 7))
 }
+
+/** The first instant of calendar day `day` in `timeZone`. */
+export function startOfDay(timeZone: string, day: string): Date {
+  const utc = Date.parse(`${day}T00:00:00Z`)
+  // Offsets of the zones the panel uses are within a day of UTC: the first instant that is already `day` is the start.
+  for (let hours = -14; hours <= 14; hours += 1) {
+    const candidate = new Date(utc + hours * 3_600_000)
+    if (todayIn(timeZone, candidate) === day && todayIn(timeZone, new Date(candidate.getTime() - 1)) !== day) return candidate
+  }
+  return new Date(utc)
+}

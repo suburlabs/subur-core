@@ -84,6 +84,21 @@ describe('summarize: figures', () => {
     expect(summarize(contacts, { ...zero, lost: 1, won: 2 }, NOW).figures.won90d).toEqual({ closed: 2, won: 1 })
   })
 
+  it('counts a contact once, as what it is now: won then lost is one lost', () => {
+    const contact = moved(ago(40 * DAY), [[1, 'won'], [24, 'lost']])
+    expect(summarize([contact], zero, NOW).figures.won90d).toEqual({ closed: 1, won: 0 })
+  })
+
+  it('does not count a contact that was lost and reopened', () => {
+    const contact = moved(ago(40 * DAY), [[1, 'lost'], [24, 'contacted']])
+    expect(summarize([contact], zero, NOW).figures.won90d).toEqual({ closed: 0, won: 0 })
+  })
+
+  it('counts a contact lost, reopened and won once, as won', () => {
+    const contact = moved(ago(40 * DAY), [[1, 'lost'], [24, 'contacted'], [48, 'won']])
+    expect(summarize([contact], zero, NOW).figures.won90d).toEqual({ closed: 1, won: 1 })
+  })
+
   it('takes active and to-do from the status counts, and the oldest to-do day and the due ones from the contacts', () => {
     const contacts = [
       contact({ createdAt: ago(10 * DAY) }),
@@ -122,6 +137,13 @@ describe('summarize: response time', () => {
   it('gives no median when nobody was answered', () => {
     const summary = summarize([contact({ createdAt: base })], zero, NOW)
     expect(summary.response).toEqual({ answered: 0, medianHours: null, unanswered: 1, withinDay: 0 })
+  })
+
+  it('leaves out a backfilled contact: neither answered nor unanswered', () => {
+    const at = ago(20 * DAY)
+    const backfilled = contact({ createdAt: at, history: [{ at, by: null, from: null, to: 'contacted' }], status: 'contacted' })
+    const summary = summarize([backfilled, moved(at, [[3, 'contacted']])], zero, NOW)
+    expect(summary.response).toEqual({ answered: 1, medianHours: 3, unanswered: 0, withinDay: 1 })
   })
 
   it('ignores form contacts created more than 90 days ago', () => {

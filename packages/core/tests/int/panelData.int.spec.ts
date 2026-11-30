@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createRestActions } from '../../src/panel/client/actions.js'
 import { countNewContacts, getContactsData } from '../../src/panel/data/contacts.js'
 import { emptyContacts, emptyHome, fullContacts, fullHome, serviceFixture, teamFixture } from '../../src/panel/data/fixtures.js'
+import { getAgendaSummary } from '../../src/panel/data/agenda.js'
 import { getHomeData } from '../../src/panel/data/home.js'
 import { getServiceData } from '../../src/panel/data/service.js'
 import { getTeamData } from '../../src/panel/data/team.js'
@@ -436,6 +437,47 @@ describe('home data', () => {
     const moved = home.activity.find((item) => item.kind === 'moved' && item.contactId === mover.id)
     expect(moved).toMatchObject({ by: 'Olga Prova', contactName: `${PREFIX}moved`, from: 'new', to: 'contacted' })
     expect(JSON.stringify(home.activity)).not.toContain('@')
+  })
+})
+
+describe('home data: windows and names', () => {
+  it('counts the 28 Madrid calendar days ending today, not a rolling 28 x 24 hours', async () => {
+    const now = new Date('2026-06-10T10:00:00Z') // Madrid summer: the window starts on 2026-05-14 at 22:00Z the day before
+    const base = await getHomeData(ctxOf(owner, now))
+    await makeContact({ channel: 'form', createdAt: '2026-05-13T21:30:00.000Z' } as never) // 23:30 on the 13th in Madrid: outside
+    await makeContact({ channel: 'form', createdAt: '2026-05-13T22:30:00.000Z' } as never) // 00:30 on the 14th in Madrid: inside
+    const home = await getHomeData(ctxOf(owner, now))
+    expect(home.contacts.received28d).toBe(base.contacts.received28d + 1)
+    expect(home.contacts.viaForm28d).toBe(base.contacts.viaForm28d + 1)
+  })
+
+  it('gives null, never an empty string, for the person of an activity line who has no name', async () => {
+    const contact = await makeContact({ name: `${PREFIX}by-nameless` })
+    await payload.update({ collection: 'contacts', data: { status: 'contacted' }, id: contact.id, overrideAccess: false, user: asUser(unnamed) })
+    const item = (await getHomeData(ownerCtx)).activity.find((a) => a.kind === 'moved' && a.contactId === contact.id)
+    expect(item).toBeDefined()
+    expect(item?.by).toBeNull()
+  })
+})
+
+describe('agenda summary data', () => {
+  it('reads with the caller\'s access: the member gets the counts and the weekly total, a caller without access gets nothing', async () => {
+    const now = new Date()
+    const base = await getAgendaSummary(ctxOf(member, now))
+    await makeContact({ status: 'new' })
+    await makeContact({ status: 'quoted' })
+    await makeContact({ status: 'quoted' })
+    const summary = await getAgendaSummary(ctxOf(member, now))
+    expect(summary.byStatus.new).toBe(base.byStatus.new + 1)
+    expect(summary.byStatus.quoted).toBe(base.byStatus.quoted + 2)
+    expect(summary.figures.todo).toBe(summary.byStatus.new)
+    expect(summary.weekly).toHaveLength(12)
+    expect(summary.weekly.at(-1)?.inProgress).toBe(true)
+    expect(summary.weekly.reduce((sum, w) => sum + w.count, 0)).toBe(base.weekly.reduce((sum, w) => sum + w.count, 0) + 3)
+    expect(summary.byChannel.phone).toBe(base.byChannel.phone + 3)
+    expect(JSON.stringify(summary)).not.toContain('@')
+    const stranger = { ...ctxOf(member, now), user: { ...ctxOf(member).user, role: 'visitor' as never } }
+    await expect(getAgendaSummary(stranger)).rejects.toThrow()
   })
 })
 
