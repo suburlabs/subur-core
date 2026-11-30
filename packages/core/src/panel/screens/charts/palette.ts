@@ -2,12 +2,16 @@
 import type { AgendaSummary, ContactChannel } from '../../data/types.js'
 import type { PanelKey } from '../../i18n/strings.js'
 
-/** The funnel's stages in order, on the one-hue stage scale from light to dark (decision E). */
+/** The one-hue stage scale, light to dark in the funnel's order, and the closed tone for a lost contact (decision E). */
+export const STAGE_COLORS = ['var(--chart-stage-1)', 'var(--chart-stage-2)', 'var(--chart-stage-3)', 'var(--chart-stage-4)'] as const
+export const CLOSED_COLOR = 'var(--chart-stage-closed)'
+
+/** The funnel's stages in order, on the stage scale. */
 export const FUNNEL_STAGES: readonly { color: string; key: keyof AgendaSummary['funnel']; label: PanelKey }[] = [
-  { color: 'var(--chart-stage-1)', key: 'received', label: 'summaryStageReceived' },
-  { color: 'var(--chart-stage-2)', key: 'contacted', label: 'summaryStageContacted' },
-  { color: 'var(--chart-stage-3)', key: 'quoted', label: 'summaryStageQuoted' },
-  { color: 'var(--chart-stage-4)', key: 'won', label: 'summaryStageWon' },
+  { color: STAGE_COLORS[0], key: 'received', label: 'summaryStageReceived' },
+  { color: STAGE_COLORS[1], key: 'contacted', label: 'summaryStageContacted' },
+  { color: STAGE_COLORS[2], key: 'quoted', label: 'summaryStageQuoted' },
+  { color: STAGE_COLORS[3], key: 'won', label: 'summaryStageWon' },
 ]
 
 /** The channels in a fixed order: the form first, then by how direct the contact is. */

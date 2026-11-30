@@ -14,16 +14,14 @@ const TONES = {
   warm: 'text-panel-warm',
 } as const
 
-/** The direction is in the sign and the icon as well as the colour. */
-const TRENDS = {
-  down: { icon: TrendingDownIcon, variant: 'secondary' },
-  flat: { icon: MinusIcon, variant: 'secondary' },
-  up: { icon: TrendingUpIcon, variant: 'success-light' },
-} as const
+/** The direction is in the sign and the icon; the colour only adds whether it is the good one. */
+const ICONS = { down: TrendingDownIcon, flat: MinusIcon, up: TrendingUpIcon } as const
 
 /**
  * One figure: what it counts (and over which period), the number with its change beside it, and exactly one line of
- * explanation below (spec 4.5). `valueNote` is a short word next to the number («hores», «de 14 tancats»).
+ * explanation below (spec 4.5). `valueNote` is a short word next to the number («hores», «de 14 tancats»). `trendGood`
+ * says which direction is good (`down` for a bounce rate): only a change that way takes the positive tone, any other
+ * stays neutral.
  */
 export function StatCard({
   caption,
@@ -32,6 +30,7 @@ export function StatCard({
   testId,
   tone = 'brand',
   trend,
+  trendGood = 'up',
   value,
   valueNote,
 }: {
@@ -41,10 +40,11 @@ export function StatCard({
   testId?: string
   tone?: keyof typeof TONES
   trend?: TrendText
+  trendGood?: 'up' | 'down'
   value: string
   valueNote?: string
 }): JSX.Element {
-  const change = trend ? TRENDS[trend.direction] : null
+  const TrendIcon = trend ? ICONS[trend.direction] : null
   return (
     <Card data-testid={testId}>
       <CardHeader className="flex items-center gap-2">
@@ -57,9 +57,14 @@ export function StatCard({
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="font-serif text-4xl leading-none tabular-nums">{value}</span>
           {valueNote && <span className="text-sm text-muted-foreground">{valueNote}</span>}
-          {trend && change && (
-            <Badge className="self-center tabular-nums" size="lg" variant={change.variant}>
-              <change.icon aria-hidden />
+          {trend && TrendIcon && (
+            <Badge
+              className="self-center tabular-nums"
+              data-good={trend.direction === trendGood || undefined}
+              size="lg"
+              variant={trend.direction === trendGood ? 'success-light' : 'secondary'}
+            >
+              <TrendIcon aria-hidden />
               {trend.text}
             </Badge>
           )}

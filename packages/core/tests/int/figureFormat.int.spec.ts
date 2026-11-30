@@ -31,6 +31,25 @@ describe('trendText', () => {
     expect(trendText({ current: 40, previous: 40 }, { unit: 'points' })).toEqual({ direction: 'flat', text: '0 pp' })
   })
 
+  it('writes the points in the language it is given', () => {
+    for (const [locale, word] of [
+      ['ca', panelStrings.ca.trendPoints],
+      ['es', panelStrings.es.trendPoints],
+      ['en', panelStrings.en.trendPoints],
+    ] as const) {
+      expect(trendText({ current: 41.5, previous: 44.2 }, { locale, pointsWord: word, unit: 'points' })).toEqual({ direction: 'down', text: `−3 ${word}` })
+    }
+    expect([panelStrings.ca.trendPoints, panelStrings.es.trendPoints, panelStrings.en.trendPoints]).toEqual(['punts', 'puntos', 'points'])
+  })
+
+  it('writes a percentage the way the language does', () => {
+    expect(trendText({ current: 312, previous: 279 }, { locale: 'ca' })?.text).toBe('+12 %')
+    expect(trendText({ current: 312, previous: 279 }, { locale: 'es' })?.text).toBe('+12 %')
+    expect(trendText({ current: 312, previous: 279 }, { locale: 'en' })?.text).toBe('+12%')
+    // A small base stays absolute in every language.
+    expect(trendText({ current: 4, previous: 2 }, { locale: 'en' })?.text).toBe('+2')
+  })
+
   it('never writes Infinity or NaN', () => {
     for (const trend of [
       { current: 0, previous: 0 },
@@ -50,6 +69,8 @@ describe('shareText', () => {
     expect(shareText(3, 5, ca)).toBe('3 de 5')
     expect(shareText(10, 13, ca)).toBe('10 de 13')
     expect(shareText(20, 28, ca)).toBe('71 %')
+    expect(shareText(20, 28, panelStrings.en, 'en')).toBe('71%')
+    expect(shareText(3, 5, panelStrings.en, 'en')).toBe('3 of 5')
   })
   it('has nothing to say on an empty base', () => {
     expect(shareText(0, 0, ca)).toBeNull()

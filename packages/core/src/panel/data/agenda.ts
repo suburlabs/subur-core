@@ -1,15 +1,13 @@
 import type { Where } from 'payload'
 
 import type { PanelContext } from '../views/context.js'
+import { ACTIVITY_LIMIT, SANKEY_MIN, SUMMARY_WEEKS } from './constants.js'
 import { callerOf, readPeople } from './team.js'
 import { addDays, dayOfStored, PANEL_TIMEZONE, todayIn, weekStartOf } from './today.js'
 import type { ActivityItem, AgendaSummary, ContactChannel, ContactStatus, StatusCounts } from './types.js'
 
-/** The weeks the summary covers, the current one included. */
-export const SUMMARY_WEEKS = 12
-/** Below this many contacts in the period the channel-to-outcome flows say nothing, so they are not given. */
-export const SANKEY_MIN = 10
-export const ACTIVITY_LIMIT = 5
+export { ACTIVITY_LIMIT, SANKEY_MIN, SUMMARY_WEEKS } from './constants.js'
+
 /** The most contacts one summary reads. */
 export const SUMMARY_READ_LIMIT = 2000
 

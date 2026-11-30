@@ -3,7 +3,7 @@
 import { CircleCheckIcon, ClockIcon, InboxIcon, MailIcon, TimerIcon } from 'lucide-react'
 import { type JSX, lazy, type ReactNode, Suspense } from 'react'
 
-import { SANKEY_MIN } from '../data/agenda.js'
+import { SANKEY_MIN } from '../data/constants.js'
 import type { AgendaSummary } from '../data/types.js'
 import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { IconTile } from '../reui/icon-tile.js'
@@ -16,7 +16,7 @@ import { BlockTitle } from './BlockTitle.js'
 import { ChartCard } from './ChartCard.js'
 import { CHANNELS, FUNNEL_STAGES } from './charts/palette.js'
 import { channelLabel, contactFormatOf } from './contactFormat.js'
-import { shareText, TREND_PERCENT_MIN_BASE, trendText } from './figureFormat.js'
+import { percentText, shareText, TREND_PERCENT_MIN_BASE, trendText } from './figureFormat.js'
 import { StatCard } from './StatCard.js'
 import { CONTACT_STATUSES, statusLabel } from './StatusPill.js'
 
@@ -41,9 +41,15 @@ const dayLabel = (locale: PanelLocale) => {
   return (day: string) => format.format(new Date(`${day}T00:00:00.000Z`))
 }
 
-/** A duration in hours as a number and its unit, apart: minutes under an hour, hours under two days, days after. */
+/**
+ * A duration in hours as a number and its unit, apart: minutes under an hour, hours (one decimal) under two days, days
+ * after. The unit is chosen on the rounded value, so 59.7 minutes is «1 hora», never «60 minuts».
+ */
 function durationParts(hours: number, locale: PanelLocale): { unit: string; value: string } {
-  const [amount, unit]: [number, 'day' | 'hour' | 'minute'] = hours < 1 ? [Math.round(hours * 60), 'minute'] : hours < 48 ? [hours, 'hour'] : [hours / 24, 'day']
+  const minutes = Math.round(hours * 60)
+  const tenthsOfHour = Math.round(hours * 10) / 10
+  const [amount, unit]: [number, 'day' | 'hour' | 'minute'] =
+    minutes < 60 ? [minutes, 'minute'] : tenthsOfHour < 48 ? [hours, 'hour'] : [hours / 24, 'day']
   const parts = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, style: 'unit', unit, unitDisplay: 'long' }).formatToParts(amount)
   const of = (unitPart: boolean) =>
     parts
@@ -71,7 +77,8 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
   const withShare = channelTotal >= TREND_PERCENT_MIN_BASE
 
   return (
-    <section aria-label={strings.agendaViewSummary} className="@container" data-testid="agenda-summary">
+    // The screen's view region names it; this is its layout.
+    <div className="@container" data-testid="agenda-summary">
       <div className="grid grid-cols-1 gap-4 @min-[560px]:grid-cols-2 @min-[1024px]:grid-cols-12">
         <Cell className="@min-[1024px]:col-span-3">
           <StatCard
@@ -85,7 +92,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
         </Cell>
         <Cell className="@min-[1024px]:col-span-3">
           <StatCard
-            caption={fill(strings.summaryDueToday, { count: figures.dueToday })}
+            caption={strings.summaryActiveHint}
             icon={<ClockIcon />}
             label={strings.summaryActiveLabel}
             testId="summary-active"
@@ -94,12 +101,12 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
         </Cell>
         <Cell className="@min-[1024px]:col-span-3">
           <StatCard
-            caption={strings.summaryReceivedCompare}
+            caption={figures.received7d.previous === null ? strings.summaryReceivedNoCompare : strings.summaryReceivedCompare}
             icon={<MailIcon />}
             label={strings.summaryReceivedLabel}
             testId="summary-received"
             tone="muted"
-            trend={trendText(figures.received7d)}
+            trend={trendText(figures.received7d, { locale })}
             value={String(figures.received7d.current)}
           />
         </Cell>
@@ -146,17 +153,17 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
           <ChartCard
             chart={
               <Lazy height="h-52">
-                <StageFunnel funnel={funnel} strings={strings} />
+                <StageFunnel funnel={funnel} locale={locale} strings={strings} />
               </Lazy>
             }
             lead={strings.summaryFunnelLead}
             strings={strings}
             table={{
-              foot: [strings.summaryFunnelOverall, funnel.won, shareText(funnel.won, funnel.received, strings) ?? '—'],
+              foot: [strings.summaryFunnelOverall, funnel.won, shareText(funnel.won, funnel.received, strings, locale) ?? '—'],
               head: [strings.summaryStage, strings.summaryContacts, strings.summaryFromPrevious],
               rows: FUNNEL_STAGES.map(({ key, label }, index) => {
                 const before = FUNNEL_STAGES[index - 1]
-                return [strings[label], funnel[key], (before && shareText(funnel[key], funnel[before.key], strings)) ?? '—']
+                return [strings[label], funnel[key], (before && shareText(funnel[key], funnel[before.key], strings, locale)) ?? '—']
               }),
             }}
             testId="summary-funnel"
@@ -185,11 +192,11 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             lead={strings.summaryChannelsLead}
             strings={strings}
             table={{
-              foot: withShare ? [strings.summaryTotal, channelTotal, '100 %'] : [strings.summaryTotal, channelTotal],
+              foot: withShare ? [strings.summaryTotal, channelTotal, percentText(100, locale)] : [strings.summaryTotal, channelTotal],
               head: withShare ? [strings.contactChannel, strings.summaryContacts, strings.summaryShare] : [strings.contactChannel, strings.summaryContacts],
               rows: channels.map((channel) => {
                 const count = summary.byChannel[channel]
-                return withShare ? [channelLabel(channel, strings), count, shareText(count, channelTotal, strings) ?? '—'] : [channelLabel(channel, strings), count]
+                return withShare ? [channelLabel(channel, strings), count, shareText(count, channelTotal, strings, locale) ?? '—'] : [channelLabel(channel, strings), count]
               }),
             }}
             title={strings.summaryChannelsTitle}
@@ -219,7 +226,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             <ChartCard
               chart={
                 <Lazy height="h-64">
-                  <FlowChart flows={summary.flows} strings={strings} />
+                  <FlowChart flows={summary.flows} strings={strings} title={strings.summaryFlowTitle} />
                 </Lazy>
               }
               lead={strings.summaryFlowLead}
@@ -247,7 +254,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
           )}
         </Cell>
       </div>
-    </section>
+    </div>
   )
 }
 
@@ -257,14 +264,14 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
  */
 function ResponseCard({ locale, response, strings }: { locale: PanelLocale; response: AgendaSummary['response']; strings: PanelStrings }): JSX.Element {
   const median = response.medianHours === null ? null : durationParts(response.medianHours, locale)
-  const withinDay = shareText(response.withinDay, response.answered, strings)
+  const withinDay = shareText(response.withinDay, response.answered, strings, locale)
   return (
     <Card data-testid="summary-response">
       <CardHeader className="flex items-center gap-2">
         <IconTile className="text-muted-foreground" size="sm" variant="soft">
           <TimerIcon />
         </IconTile>
-        <span className="font-medium">{strings.summaryResponseTitle}</span>
+        <BlockTitle>{strings.summaryResponseTitle}</BlockTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline gap-2">

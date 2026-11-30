@@ -2,9 +2,9 @@
 
 import { type JSX, type ReactNode, useState } from 'react'
 
-import type { PanelStrings } from '../i18n/strings.js'
+import { fill, type PanelStrings } from '../i18n/strings.js'
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from '../ui/card.js'
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table.js'
+import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table.js'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group.js'
 import { cn } from '../../utilities/ui.js'
 import { BlockTitle } from './BlockTitle.js'
@@ -14,7 +14,8 @@ const cellClass = (column: number) => (column === 0 ? undefined : 'text-right ta
 
 /**
  * A chart in a card, with the switch «Gràfic / Taula» in its header: the table, with a header row, the figures on the
- * right and a total row, takes the chart's place (spec 4.5). `titleExtra` sits beside the title, a badge for instance.
+ * right and a total row, takes the chart's place (spec 4.5). The switch and the table are named after the chart, so
+ * neither reads the same as another card's. `titleExtra` sits beside the title, a badge for instance.
  */
 export function ChartCard({
   chart,
@@ -44,7 +45,7 @@ export function ChartCard({
         <CardDescription>{lead}</CardDescription>
         <CardAction>
           <ToggleGroup
-            aria-label={strings.chartViewLabel}
+            aria-label={fill(strings.chartViewLabel, { title })}
             onValueChange={(value) => {
               // A single choice that cannot be emptied: clicking the chosen side again keeps it.
               if (value === 'chart' || value === 'table') setShown(value)
@@ -64,6 +65,7 @@ export function ChartCard({
           chart
         ) : (
           <Table>
+            <TableCaption className="sr-only">{fill(strings.chartTableLabel, { title })}</TableCaption>
             <TableHeader>
               <TableRow>
                 {table.head.map((cell, column) => (

@@ -7,14 +7,15 @@ import type { ContactStatus, StatusCounts } from '../../data/types.js'
 import type { PanelStrings } from '../../i18n/strings.js'
 import { type ChartConfig, ChartContainer } from '../../ui/chart.js'
 import { statusLabel } from '../StatusPill.js'
+import { CLOSED_COLOR, STAGE_COLORS } from './palette.js'
 
 /** The stage scale in the funnel's order, light to dark, and the closed tone for lost (decision E). */
 const SEGMENTS: readonly { color: string; status: ContactStatus }[] = [
-  { color: 'var(--chart-stage-1)', status: 'new' },
-  { color: 'var(--chart-stage-2)', status: 'contacted' },
-  { color: 'var(--chart-stage-3)', status: 'quoted' },
-  { color: 'var(--chart-stage-4)', status: 'won' },
-  { color: 'var(--chart-stage-closed)', status: 'lost' },
+  { color: STAGE_COLORS[0], status: 'new' },
+  { color: STAGE_COLORS[1], status: 'contacted' },
+  { color: STAGE_COLORS[2], status: 'quoted' },
+  { color: STAGE_COLORS[3], status: 'won' },
+  { color: CLOSED_COLOR, status: 'lost' },
 ]
 
 const config = {} satisfies ChartConfig

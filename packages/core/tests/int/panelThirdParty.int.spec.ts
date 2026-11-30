@@ -102,22 +102,53 @@ describe('panel third-party components', () => {
   it("no screen uses ReUI's solid state badges or its focus and invert outlines", () => {
     // With the stock code these cannot reach 4.5:1 in the dark theme (white text on a colour that is also a text colour);
     // the screens use the `-light` variants or StatusPill instead.
-    const FORBIDDEN = 'success|warning|info|destructive|focus-outline|invert-outline'
-    /** `<Badge … variant="success">`, with any quoting, in any screen. */
-    const inBadge = new RegExp(`<Badge\\b[^>]*?\\bvariant=\\{?\\s*["'\`](?:${FORBIDDEN})["'\`]`, 's')
-    /** Any of these names as a string in a screen that imports ReUI's badge (a variant chosen through a map). */
-    const asString = new RegExp(`["'\`](?:${FORBIDDEN})["'\`]`)
+    /** Any of these names as a whole quoted string. */
+    const forbidden = /["'`](?:success|warning|info|destructive|focus-outline|invert-outline)["'`]/
+    /** Every `<Badge …>` opening tag, read to its real end: a `>` inside braces or quotes (an arrow function) is skipped. */
+    const badgeTags = (source: string): string[] =>
+      [...source.matchAll(/<Badge\b/g)].map(({ index }) => {
+        let depth = 0
+        let quote: string | null = null
+        for (let i = index; i < source.length; i += 1) {
+          const c = source[i] as string
+          if (quote) {
+            if (c === quote) quote = null
+          } else if (c === '"' || c === "'" || c === '`') quote = c
+          else if (c === '{') depth += 1
+          else if (c === '}') depth -= 1
+          else if (c === '>' && depth === 0) return source.slice(index, i + 1)
+        }
+        return source.slice(index)
+      })
+    /** The `variant` of a tag, whole: a quoted value or a braced expression (a ternary, a lookup). */
+    const variantOf = (tag: string): string => {
+      const start = tag.search(/\bvariant=/)
+      if (start < 0) return ''
+      const rest = tag.slice(start + 'variant='.length)
+      if (!rest.startsWith('{')) return rest.slice(0, rest.indexOf(rest[0] as string, 1) + 1)
+      let depth = 0
+      for (let i = 0; i < rest.length; i += 1) {
+        if (rest[i] === '{') depth += 1
+        else if (rest[i] === '}' && (depth -= 1) === 0) return rest.slice(0, i + 1)
+      }
+      return rest
+    }
+    const badBadge = (source: string) => badgeTags(source).some((tag) => forbidden.test(variantOf(tag)))
     const screens = walk(at('src/panel/screens')).filter((file) => file.endsWith('.tsx'))
     expect(screens.length).toBeGreaterThan(10)
     const offenders = screens.filter((file) => {
       const source = readFileSync(file, 'utf8')
-      return inBadge.test(source) || (specifiers(file).some((spec) => spec.endsWith('reui/badge.js')) && asString.test(source))
+      // A screen with ReUI's badge may also pick the variant through a map: no forbidden name anywhere in it.
+      return badBadge(source) || (specifiers(file).some((spec) => spec.endsWith('reui/badge.js')) && forbidden.test(source))
     })
     expect(offenders.map((file) => path.relative(PKG, file))).toEqual([])
-    // The scan finds what it looks for.
-    expect(inBadge.test('<Badge className="x"\n  variant="success">')).toBe(true)
-    expect(inBadge.test('<Badge variant="success-light">')).toBe(false)
-    expect(asString.test("{ up: 'focus-outline' }")).toBe(true)
+    // The scan finds what it looks for, wherever the variant sits in the tag.
+    expect(badBadge('<Badge className="x"\n  variant="success">')).toBe(true)
+    expect(badBadge('<Badge onClick={() => count > 1} variant="warning">')).toBe(true)
+    expect(badBadge("<Badge title={a > b ? 'x' : 'y'}\n  variant={good ? 'success-light' : 'destructive'}>")).toBe(true)
+    expect(badBadge('<Badge onClick={() => count > 1} variant="success-light">')).toBe(false)
+    expect(badBadge('<Button variant="destructive">')).toBe(false)
+    expect(forbidden.test("{ up: 'focus-outline' }")).toBe(true)
   })
 
   it('the published package carries the third-party notices', () => {

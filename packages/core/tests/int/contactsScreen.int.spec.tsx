@@ -364,4 +364,18 @@ describe('agenda views', () => {
     expect(await screen.findByTestId('agenda-summary')).toBeTruthy()
     expect(screen.getByTestId('contact-detail')).toBeTruthy()
   })
+
+  it('deleting the open contact from the summary leaves the focus on the view, not on the page', async () => {
+    showView('summary')
+    await screen.findByTestId('agenda-summary')
+    fireEvent.click(screen.getByRole('button', { name: ca.contactDelete }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.contactDelete }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(mock.remove).toHaveBeenCalledWith(3)
+    expect(router.push).toHaveBeenCalledWith('/admin/contacts?tab=all&view=summary')
+    // No list in this view: the focus falls back to the view's own region, named after the view.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: ca.agendaViewSummary }))
+    expect(document.activeElement).not.toBe(document.body)
+  })
 })

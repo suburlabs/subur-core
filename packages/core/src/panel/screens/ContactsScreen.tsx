@@ -46,6 +46,13 @@ export type ContactsScreenProps = {
   view: AgendaView
 }
 
+const VIEW_LABELS: Record<AgendaView, PanelKey> = {
+  board: 'agendaViewBoard',
+  calendar: 'agendaViewCalendar',
+  list: 'agendaViewList',
+  summary: 'agendaViewSummary',
+}
+
 const TABS: readonly { empty: PanelKey; emptyHint: PanelKey; label: PanelKey; tab: ContactsTab }[] = [
   { empty: 'contactsEmptyTodo', emptyHint: 'contactsEmptyTodoHint', label: 'contactsTabTodo', tab: 'todo' },
   { empty: 'contactsEmptyActive', emptyHint: 'contactsEmptyActiveHint', label: 'contactsTabActive', tab: 'active' },
@@ -91,6 +98,8 @@ export function ContactsScreen({
   const detailRef = useRef<HTMLDivElement>(null)
   /** Where the focus goes when what had it goes away: a row moved out of the tab, the deleted contact. */
   const listRef = useRef<HTMLElement>(null)
+  /** The open view's region, whichever view it is: the focus falls back to it when the view has no list of its own. */
+  const viewRef = useRef<HTMLDivElement>(null)
   const keepFocus = useKeepFocus(busyId !== null)
   const selectedId = data.selected?.id ?? null
 
@@ -178,130 +187,137 @@ export function ContactsScreen({
             data.selected && '@min-[880px]:grid-cols-[minmax(0,1fr)_380px] @min-[1100px]:grid-cols-[minmax(0,1fr)_440px]',
           )}
         >
-          {showSummary && summary ? (
-            <div className="min-w-0">
+          <div
+            aria-label={strings[VIEW_LABELS[view]]}
+            className="min-w-0 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            data-testid="agenda-view"
+            ref={viewRef}
+            role="region"
+            tabIndex={-1}
+          >
+            {showSummary && summary ? (
               <Suspense fallback={<Skeleton className="h-[40rem] w-full rounded-xl" data-testid="view-loading" />}>
                 <AgendaSummaryView locale={locale} now={now} strings={strings} summary={summary} />
               </Suspense>
-            </div>
-          ) : (
-            <section
-              aria-label={strings.contactsListLabel}
-              className="flex min-w-0 flex-col gap-4 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              ref={listRef}
-              tabIndex={-1}
-            >
-              <Tabs activationMode="manual" onValueChange={(tab) => navigate({ id: null, page: 1, tab: tab as ContactsTab })} value={data.tab}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <TabsList aria-label={strings.contactsTabsLabel} className="max-w-full" variant="line">
-                    {TABS.map((t) => (
-                      // A deliberate colour override on a stock component, for WCAG AA: the stock trigger dims inactive tabs to
-                      // 60% of the text colour, 3.53:1 on the panel's light background; the muted text token (5.9:1) is what
-                      // the stock trigger already uses in the dark theme.
-                      <TabsTrigger className="text-muted-foreground" data-testid={`contacts-tab-${t.tab}`} key={t.tab} value={t.tab}>
-                        {strings[t.label]}
-                        <Badge className="hidden @min-[480px]:inline-flex" variant="secondary">
-                          {data.counts[t.tab]}
-                        </Badge>
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                  <form className="w-full @min-[640px]:w-80" onSubmit={search} role="search">
-                    <InputGroup>
-                      <InputGroupInput
-                        aria-label={strings.contactsSearch}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder={strings.contactsSearch}
-                        type="search"
-                        value={query}
-                      />
-                      <InputGroupAddon>
-                        <SearchIcon />
-                      </InputGroupAddon>
-                    </InputGroup>
-                  </form>
-                </div>
-
-                {/* The stock panel is a tab stop with no visible focus; what it holds (the rows) takes the focus itself. */}
-                <TabsContent aria-busy={navigating} className={cn('flex flex-col gap-4', navigating && 'opacity-60')} tabIndex={-1} value={data.tab}>
-                  {listError && (
-                    <Alert data-testid="contacts-list-error" variant="destructive">
-                      <AlertDescription>{listError}</AlertDescription>
-                    </Alert>
-                  )}
-
-                  {pastEnd ? (
-                    <Empty className="border">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <InboxIcon />
-                        </EmptyMedia>
-                        <EmptyTitle>{strings.contactsPastEnd}</EmptyTitle>
-                      </EmptyHeader>
-                      <EmptyContent>
-                        <Button asChild variant="outline">
-                          <a href={hrefWith({ id: null, page: 1 })} onClick={follow({ id: null, page: 1 })}>
-                            {strings.contactsFirstPage}
-                          </a>
-                        </Button>
-                      </EmptyContent>
-                    </Empty>
-                  ) : data.rows.length === 0 ? (
-                    <Empty className="border">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">{searching ? <SearchXIcon /> : <InboxIcon />}</EmptyMedia>
-                        <EmptyTitle>{strings[searching ? 'contactsEmptySearch' : active.empty]}</EmptyTitle>
-                        <EmptyDescription>{strings[searching ? 'contactsEmptySearchHint' : active.emptyHint]}</EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : (
-                    <ItemGroup className="rounded-xl border bg-card">
-                      {data.rows.map((row, index) => (
-                        <ContactListRow
-                          busy={busyId === row.id}
-                          first={index === 0}
-                          format={format}
-                          href={hrefWith({ id: row.id })}
-                          key={row.id}
-                          onChangeStatus={(status, focusTarget) => void changeStatus(row.id, status, focusTarget)}
-                          onOpen={follow({ id: row.id })}
-                          row={row}
-                          selected={row.id === selectedId}
-                          strings={strings}
-                        />
+            ) : (
+              <section
+                aria-label={strings.contactsListLabel}
+                className="flex min-w-0 flex-col gap-4 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                ref={listRef}
+                tabIndex={-1}
+              >
+                <Tabs activationMode="manual" onValueChange={(tab) => navigate({ id: null, page: 1, tab: tab as ContactsTab })} value={data.tab}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <TabsList aria-label={strings.contactsTabsLabel} className="max-w-full" variant="line">
+                      {TABS.map((t) => (
+                        // A deliberate colour override on a stock component, for WCAG AA: the stock trigger dims inactive tabs to
+                        // 60% of the text colour, 3.53:1 on the panel's light background; the muted text token (5.9:1) is what
+                        // the stock trigger already uses in the dark theme.
+                        <TabsTrigger className="text-muted-foreground" data-testid={`contacts-tab-${t.tab}`} key={t.tab} value={t.tab}>
+                          {strings[t.label]}
+                          <Badge className="hidden @min-[480px]:inline-flex" variant="secondary">
+                            {data.counts[t.tab]}
+                          </Badge>
+                        </TabsTrigger>
                       ))}
-                    </ItemGroup>
-                  )}
+                    </TabsList>
+                    <form className="w-full @min-[640px]:w-80" onSubmit={search} role="search">
+                      <InputGroup>
+                        <InputGroupInput
+                          aria-label={strings.contactsSearch}
+                          onChange={(event) => setQuery(event.target.value)}
+                          placeholder={strings.contactsSearch}
+                          type="search"
+                          value={query}
+                        />
+                        <InputGroupAddon>
+                          <SearchIcon />
+                        </InputGroupAddon>
+                      </InputGroup>
+                    </form>
+                  </div>
 
-                  {data.totalPages > 1 && !pastEnd && (
-                    <Pagination aria-label={strings.contactsPagination}>
-                      <PaginationContent>
-                        {data.page > 1 && (
+                  {/* The stock panel is a tab stop with no visible focus; what it holds (the rows) takes the focus itself. */}
+                  <TabsContent aria-busy={navigating} className={cn('flex flex-col gap-4', navigating && 'opacity-60')} tabIndex={-1} value={data.tab}>
+                    {listError && (
+                      <Alert data-testid="contacts-list-error" variant="destructive">
+                        <AlertDescription>{listError}</AlertDescription>
+                      </Alert>
+                    )}
+
+                    {pastEnd ? (
+                      <Empty className="border">
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            <InboxIcon />
+                          </EmptyMedia>
+                          <EmptyTitle>{strings.contactsPastEnd}</EmptyTitle>
+                        </EmptyHeader>
+                        <EmptyContent>
+                          <Button asChild variant="outline">
+                            <a href={hrefWith({ id: null, page: 1 })} onClick={follow({ id: null, page: 1 })}>
+                              {strings.contactsFirstPage}
+                            </a>
+                          </Button>
+                        </EmptyContent>
+                      </Empty>
+                    ) : data.rows.length === 0 ? (
+                      <Empty className="border">
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">{searching ? <SearchXIcon /> : <InboxIcon />}</EmptyMedia>
+                          <EmptyTitle>{strings[searching ? 'contactsEmptySearch' : active.empty]}</EmptyTitle>
+                          <EmptyDescription>{strings[searching ? 'contactsEmptySearchHint' : active.emptyHint]}</EmptyDescription>
+                        </EmptyHeader>
+                      </Empty>
+                    ) : (
+                      <ItemGroup className="rounded-xl border bg-card">
+                        {data.rows.map((row, index) => (
+                          <ContactListRow
+                            busy={busyId === row.id}
+                            first={index === 0}
+                            format={format}
+                            href={hrefWith({ id: row.id })}
+                            key={row.id}
+                            onChangeStatus={(status, focusTarget) => void changeStatus(row.id, status, focusTarget)}
+                            onOpen={follow({ id: row.id })}
+                            row={row}
+                            selected={row.id === selectedId}
+                            strings={strings}
+                          />
+                        ))}
+                      </ItemGroup>
+                    )}
+
+                    {data.totalPages > 1 && !pastEnd && (
+                      <Pagination aria-label={strings.contactsPagination}>
+                        <PaginationContent>
+                          {data.page > 1 && (
+                            <PaginationItem>
+                              <PaginationLink href={hrefWith({ id: null, page: data.page - 1 })} onClick={follow({ id: null, page: data.page - 1 })} size="default">
+                                <ChevronLeftIcon data-icon="inline-start" />
+                                {strings.contactsPreviousPage}
+                              </PaginationLink>
+                            </PaginationItem>
+                          )}
                           <PaginationItem>
-                            <PaginationLink href={hrefWith({ id: null, page: data.page - 1 })} onClick={follow({ id: null, page: data.page - 1 })} size="default">
-                              <ChevronLeftIcon data-icon="inline-start" />
-                              {strings.contactsPreviousPage}
-                            </PaginationLink>
+                            <span className="px-2 text-sm text-muted-foreground">{fill(strings.contactsPageOf, { page: data.page, total: data.totalPages })}</span>
                           </PaginationItem>
-                        )}
-                        <PaginationItem>
-                          <span className="px-2 text-sm text-muted-foreground">{fill(strings.contactsPageOf, { page: data.page, total: data.totalPages })}</span>
-                        </PaginationItem>
-                        {data.page < data.totalPages && (
-                          <PaginationItem>
-                            <PaginationLink href={hrefWith({ id: null, page: data.page + 1 })} onClick={follow({ id: null, page: data.page + 1 })} size="default">
-                              {strings.contactsNextPage}
-                              <ChevronRightIcon data-icon="inline-end" />
-                            </PaginationLink>
-                          </PaginationItem>
-                        )}
-                      </PaginationContent>
-                    </Pagination>
-                  )}
-                </TabsContent>
-              </Tabs>
-            </section>
-          )}
+                          {data.page < data.totalPages && (
+                            <PaginationItem>
+                              <PaginationLink href={hrefWith({ id: null, page: data.page + 1 })} onClick={follow({ id: null, page: data.page + 1 })} size="default">
+                                {strings.contactsNextPage}
+                                <ChevronRightIcon data-icon="inline-end" />
+                              </PaginationLink>
+                            </PaginationItem>
+                          )}
+                        </PaginationContent>
+                      </Pagination>
+                    )}
+                  </TabsContent>
+                </Tabs>
+              </section>
+            )}
+          </div>
 
           {data.selected && (
             <div className="min-w-0 scroll-mt-4" ref={detailRef}>
@@ -313,7 +329,9 @@ export function ContactsScreen({
                 onChanged={onChanged}
                 onClose={() => navigate({ id: null })}
                 onDeleted={() => {
-                  listRef.current?.focus()
+                  // The list when the view has one, otherwise the view itself: never the page.
+                  const target = listRef.current ?? viewRef.current
+                  target?.focus()
                   navigate({ id: null })
                 }}
                 strings={strings}

@@ -4,7 +4,7 @@ import type { JSX } from 'react'
 import { Sankey } from 'recharts'
 
 import type { AgendaSummary, ContactStatus } from '../../data/types.js'
-import type { PanelStrings } from '../../i18n/strings.js'
+import { fill, type PanelStrings } from '../../i18n/strings.js'
 import { type ChartConfig, ChartContainer } from '../../ui/chart.js'
 import { channelLabel } from '../contactFormat.js'
 import { CONTACT_STATUSES, statusLabel } from '../StatusPill.js'
@@ -61,10 +61,10 @@ function Link(props: {
 
 /**
  * Where each contact came in and where it is now: a flow from channel to status, one categorical colour per channel
- * (decision E). Every node names itself and its count, so no figure depends on colour. Wider than a phone: it scrolls
- * sideways inside its card rather than squeezing the labels.
+ * (decision E). Every node names itself and its count, so no figure depends on colour. It keeps the width its longest
+ * labels need and, on a phone, scrolls sideways inside its own region, which the keyboard reaches (`title` names it).
  */
-export function FlowChart({ flows, strings }: { flows: Flows; strings: PanelStrings }): JSX.Element {
+export function FlowChart({ flows, strings, title }: { flows: Flows; strings: PanelStrings; title: string }): JSX.Element {
   const channels = CHANNELS.filter((channel) => flows.some((flow) => flow.channel === channel && flow.count > 0))
   const statuses: ContactStatus[] = CONTACT_STATUSES.filter((status) => flows.some((flow) => flow.status === status && flow.count > 0))
   const nodes: FlowNode[] = [
@@ -75,13 +75,19 @@ export function FlowChart({ flows, strings }: { flows: Flows; strings: PanelStri
     .filter((flow) => flow.count > 0)
     .map((flow) => ({ source: channels.indexOf(flow.channel), target: channels.length + statuses.indexOf(flow.status), value: flow.count }))
   return (
-    <div className="overflow-x-auto">
-      <div className="min-w-[560px]">
+    <div
+      aria-label={fill(strings.chartScrollLabel, { title })}
+      className="overflow-x-auto rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      data-testid="flow-scroll"
+      role="region"
+      tabIndex={0}
+    >
+      <div className="min-w-[640px]">
         <ChartContainer className="aspect-auto h-64 w-full" config={config} data-testid="flow-chart">
           <Sankey
             data={{ links, nodes }}
             link={(props) => <Link {...(props as unknown as Parameters<typeof Link>[0])} />}
-            margin={{ bottom: 8, left: 120, right: 130, top: 8 }}
+            margin={{ bottom: 8, left: 140, right: 180, top: 8 }}
             node={(props) => <Node {...(props as unknown as Parameters<typeof Node>[0])} />}
             nodePadding={14}
             nodeWidth={10}

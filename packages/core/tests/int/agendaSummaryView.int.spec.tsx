@@ -2,13 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { SANKEY_MIN } from '../../src/panel/data/agenda.js'
+import { SANKEY_MIN } from '../../src/panel/data/constants.js'
 import { emptySummary, fullSummary } from '../../src/panel/data/fixtures.js'
 import type { ActivityItem, AgendaSummary } from '../../src/panel/data/types.js'
 import { fill, panelStrings } from '../../src/panel/i18n/strings.js'
 import { ActivityList } from '../../src/panel/screens/ActivityList.js'
 import { AgendaSummaryView } from '../../src/panel/screens/AgendaSummaryView.js'
 import { StatusRing } from '../../src/panel/screens/charts/StatusRing.js'
+import { StatCard } from '../../src/panel/screens/StatCard.js'
 
 const ca = panelStrings.ca
 const NOW = '2026-01-15T09:00:00.000Z'
@@ -27,7 +28,7 @@ describe('agenda summary view', () => {
     const card = (id: string) => within(screen.getByTestId(id))
     expect(card('summary-todo').getByText(ca.summaryTodoLabel)).toBeTruthy()
     expect(card('summary-todo').getByText('6')).toBeTruthy()
-    expect(card('summary-todo').getByText(/^El més antic espera des del 9 /)).toBeTruthy()
+    expect(card('summary-todo').getByText(/^El més antic, del 9 /)).toBeTruthy()
 
     expect(card('summary-active').getByText(ca.summaryActiveLabel)).toBeTruthy()
     expect(card('summary-active').getByText('8')).toBeTruthy()
@@ -156,6 +157,91 @@ describe('agenda summary view', () => {
     expect(within(screen.getByTestId('summary-activity')).getByText(ca.summaryActivityEmpty)).toBeTruthy()
     // An empty funnel has no shares to give.
     expect(screen.getByTestId('summary-funnel').textContent).not.toContain(' de 0')
+  })
+
+  it('without a previous week, the received figure has no change and no comparison', () => {
+    show({ ...fullSummary, figures: { ...fullSummary.figures, received7d: { current: 6, previous: null } } })
+    const received = screen.getByTestId('summary-received')
+    expect(within(received).getByText(ca.summaryReceivedNoCompare)).toBeTruthy()
+    expect(within(received).queryByText(ca.summaryReceivedCompare)).toBeNull()
+    expect(received.querySelector('[data-slot="badge"]')).toBeNull()
+  })
+
+  it('names every chart switch and table after its chart, and the funnel list', async () => {
+    show()
+    await chartsLoaded()
+    const titles = [ca.summaryWeeklyTitle, ca.summaryFunnelTitle, ca.summaryChannelsTitle, ca.summaryFlowTitle]
+    const switches = screen.getAllByRole('radiogroup').map((group) => group.getAttribute('aria-label'))
+    expect(switches).toEqual(titles.map((title) => fill(ca.chartViewLabel, { title })))
+    expect(new Set(switches).size).toBe(titles.length)
+    for (const title of titles) {
+      fireEvent.click(within(screen.getByRole('radiogroup', { name: fill(ca.chartViewLabel, { title }) })).getByRole('radio', { name: ca.chartViewTable }))
+      expect(screen.getByRole('table', { name: fill(ca.chartTableLabel, { title }) })).toBeTruthy()
+    }
+    cleanup()
+    show()
+    await chartsLoaded()
+    expect(within(screen.getByTestId('summary-funnel')).getByRole('list', { name: ca.summaryFunnelTitle })).toBeTruthy()
+  })
+
+  it("the response card's title is a heading like the other cards'", () => {
+    show()
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+    expect(headings).toContain(ca.summaryResponseTitle)
+    expect(headings).toContain(ca.summaryActivityTitle)
+  })
+
+  it('a median just under an hour reads as one hour, never 60 minutes', () => {
+    const median = (medianHours: number) => {
+      cleanup()
+      show({ ...fullSummary, response: { ...fullSummary.response, medianHours } })
+      return screen.getByTestId('summary-response').textContent ?? ''
+    }
+    expect(median(0.5)).toContain('30minuts')
+    expect(median(0.996)).toContain('1hora')
+    expect(median(0.996)).not.toContain('60')
+    expect(median(5.5)).toContain('5,5hores')
+    expect(median(47.99)).toContain('2dies')
+  })
+
+  it('the flow chart scrolls inside a named region the keyboard reaches, wide enough for every label', async () => {
+    show()
+    await screen.findByTestId('flow-chart')
+    const region = screen.getByRole('region', { name: fill(ca.chartScrollLabel, { title: ca.summaryFlowTitle }) })
+    expect(region.getAttribute('tabindex')).toBe('0')
+    expect(region.className).toMatch(/overflow-x-auto/)
+    expect(region.className).toMatch(/focus-visible:ring/)
+    expect((region.firstElementChild as HTMLElement).className).toMatch(/min-w-\[640px\]/)
+  })
+})
+
+describe('stat card', () => {
+  const card = (direction: 'up' | 'down', trendGood?: 'up' | 'down') => {
+    cleanup()
+    render(
+      <StatCard
+        caption="—"
+        icon={null}
+        label="Figure"
+        trend={{ direction, text: direction === 'up' ? '+2' : '−2' }}
+        trendGood={trendGood}
+        value="5"
+      />,
+    )
+    return screen.getByText(direction === 'up' ? '+2' : '−2').closest('[data-slot="badge"]') as HTMLElement
+  }
+
+  it('a rise is good by default: the positive tone', () => {
+    expect(card('up').className).toMatch(/text-success/)
+    expect(card('up').hasAttribute('data-good')).toBe(true)
+    expect(card('down').className).not.toMatch(/success/)
+    expect(card('down').hasAttribute('data-good')).toBe(false)
+  })
+
+  it('where down is good, a fall takes the positive tone and a rise never does', () => {
+    expect(card('down', 'down').className).toMatch(/text-success/)
+    expect(card('up', 'down').className).not.toMatch(/success/)
+    expect(card('up', 'down').hasAttribute('data-good')).toBe(false)
   })
 })
 
