@@ -105,7 +105,7 @@ function WebStats({ locale, strings, web }: { locale: PanelLocale; strings: Pane
             // On a phone the chart and its «Dades d'exemple» are a screen below: each figure says it too.
             titleExtra={
               web.sample ? (
-                <Badge size="sm" variant="warning-light">
+                <Badge variant="warning-light">
                   {strings.homeSampleShort}
                 </Badge>
               ) : undefined

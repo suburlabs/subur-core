@@ -22,7 +22,8 @@ const ICONS = { down: TrendingDownIcon, flat: MinusIcon, up: TrendingUpIcon } as
  * explanation below (spec 4.5). `valueNote` is a short word next to the number («hores», «de 14 tancats»). `trendGood`
  * says which direction is good (`down` for a bounce rate): only a change that way takes the positive tone, any other
  * stays neutral. `aside` sits after them on the number's line: a link to what the figure leads to, for instance.
- * `titleExtra` sits at the right end of the title row: a short mark such as «Exemple».
+ * `titleExtra` is a corner tag at the card's top right, above the title row's level, so the title keeps its own line:
+ * a short mark such as «Exemple».
  */
 export function StatCard({
   aside,
@@ -51,14 +52,13 @@ export function StatCard({
 }): JSX.Element {
   const TrendIcon = trend ? ICONS[trend.direction] : null
   return (
-    <Card data-testid={testId}>
+    <Card className={titleExtra ? 'relative' : undefined} data-testid={testId}>
+      {titleExtra && <span className="absolute top-1 right-2">{titleExtra}</span>}
       <CardHeader className="flex items-center gap-2">
         <IconTile className={TONES[tone]} size="sm" variant="soft">
           {icon}
         </IconTile>
         <span className="font-medium">{label}</span>
-        {/* Into the card's right padding a little, so a long name and the mark still share one line. */}
-        {titleExtra && <span className="ms-auto -me-3 shrink-0">{titleExtra}</span>}
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
