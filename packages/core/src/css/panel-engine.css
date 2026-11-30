@@ -61,3 +61,52 @@
   --color: var(--primary-foreground);
   --hover-bg: color-mix(in oklch, var(--primary) 85%, var(--foreground));
 }
+
+/* The sidebar folded to its icon rail (the stock sidebar's `data-collapsible='icon'`, carried by its root inside the engine's
+   navigation column): the default template's column narrows to the rail, 3rem as the stock rail. Not on a phone, where
+   the column is a full-width drawer and nothing folds. */
+@media (min-width: 769px) {
+  .template-default:has(> .nav [data-collapsible='icon']) {
+    --nav-width: 3rem;
+  }
+}
+
+/* The engine's toasts (ours go through its function, `useNotify`). A success takes the panel's "ok" colours, in both
+   themes, instead of the engine's own success scale; the action («Desfés»), which the toast library leaves unstyled in the
+   engine's toasts, is a small outlined button that never wraps its label. */
+.payload-toast-container .payload-toast-item.toast-success {
+  color: var(--panel-ok);
+  border-color: color-mix(in oklch, var(--panel-ok) 30%, var(--border));
+  background-color: var(--panel-ok-soft);
+}
+
+/* The close button keeps the toast library's place and shape (its unlayered rules win over the engine's layered ones) and
+   takes the panel's colours instead of the library's own greys, which stay light in the dark theme. */
+.payload-toast-container .payload-toast-item .payload-toast-close-button {
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+
+.payload-toast-container .payload-toast-item.toast-success .payload-toast-close-button {
+  color: var(--panel-ok);
+}
+
+.payload-toast-container .payload-toast-item [data-button] {
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 1.75rem;
+  padding-inline: 0.625rem;
+  border: 1px solid currentColor;
+  border-radius: var(--style-radius-s);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.payload-toast-container .payload-toast-item [data-button]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

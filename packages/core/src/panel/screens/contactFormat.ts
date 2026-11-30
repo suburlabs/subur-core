@@ -1,3 +1,5 @@
+import type { MouseEvent } from 'react'
+
 import { PANEL_TIMEZONE } from '../data/today.js'
 import type { ContactChannel, ContactRow, ContactsTab, ContactStatus } from '../data/types.js'
 import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
@@ -63,6 +65,17 @@ export function agendaHref(pathname: string, state: AgendaState): string {
   if (state.page > 1) params.set('page', String(state.page))
   if (state.id !== null) params.set('id', String(state.id))
   return `${pathname}?${params.toString()}`
+}
+
+/**
+ * How a view moves around the agenda without knowing its whole state: the address of a change (`href`), a link's click
+ * that follows it inside the app (`follow`), a navigation from code (`go`), and the contact open beside the view.
+ */
+export type AgendaNav = {
+  follow: (change: Partial<AgendaState>) => (event: MouseEvent<HTMLAnchorElement>) => void
+  go: (change: Partial<AgendaState>) => void
+  href: (change: Partial<AgendaState>) => string
+  selectedId: number | null
 }
 
 /** The agenda tab a contact of this status is listed under. */

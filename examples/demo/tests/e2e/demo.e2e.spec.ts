@@ -52,10 +52,11 @@ test.describe('the public demo', () => {
     await page.waitForURL(/\/admin\/collections\/pages\/\d+/)
     await expectNotice(page, 'page editor')
 
-    await sidebar(page).getByTestId('theme-dark').click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await sidebar(page).getByTestId('theme-light').click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    const theme = await page.locator('html').getAttribute('data-theme')
+    await sidebar(page).getByTestId('theme-toggle').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme === 'dark' ? 'light' : 'dark')
+    await sidebar(page).getByTestId('theme-toggle').click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme === 'dark' ? 'dark' : 'light')
   })
 
   test('on a phone the notice shows without opening the navigation, on the home and on the pages list', async ({ page }) => {

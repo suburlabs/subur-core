@@ -55,8 +55,9 @@ async function removeSeed(): Promise<void> {
 const sidebar = (page: Page) => page.getByTestId('panel-sidebar')
 const html = (page: Page) => page.locator('html')
 
+/** The theme button switches to the other theme: it is pressed only when the page is not in `theme` yet. */
 async function setTheme(page: Page, theme: Theme): Promise<void> {
-  await sidebar(page).getByTestId(`theme-${theme}`).click()
+  if ((await html(page).getAttribute('data-theme')) !== theme) await sidebar(page).getByTestId('theme-toggle').click()
   await expect(html(page)).toHaveAttribute('data-theme', theme)
 }
 

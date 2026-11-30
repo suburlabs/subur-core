@@ -25,7 +25,6 @@ import type { PanelKey, PanelStrings } from '../i18n/strings.js'
 import type { PanelGroup, ResolvedSection } from '../sections.js'
 import { Avatar, AvatarFallback } from '../ui/avatar.js'
 import {
-  Sidebar as SidebarRoot,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -36,14 +35,16 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarProvider,
   SidebarSeparator,
 } from '../ui/sidebar.js'
 import { ActiveLink } from './ActiveLink.js'
+import { PanelSidebarProvider, PanelSidebarRoot, SidebarCollapseButton } from './SidebarCollapse.js'
 
 /** No engine imports, so the tests render it with `renderToStaticMarkup`. `PanelNav` feeds it on the engine's screens and,
  *  through the same engine template, on ours. */
 export type SidebarProps = {
+  /** Unfolded (the default) or folded to its icon rail, as the user left it (`PanelNav` reads it from a cookie). */
+  expanded?: boolean
   /** The engine's sign-out route; the sidebar replaces the engine's navigation, which held the only sign-out button. */
   logoutHref: string
   newContacts: number
@@ -51,7 +52,8 @@ export type SidebarProps = {
   site: { logoMark: string; name: string }
   strings: PanelStrings
   suburMark: boolean
-  /** The light/dark control: a client component bound to the engine's theme, passed in to keep this file engine-free. */
+  /** The light/dark button at the end of the user row: a client component bound to the engine's theme, passed in to keep
+   *  this file engine-free. */
   themeToggle?: ReactNode
   user: { name: string }
 }
@@ -101,7 +103,8 @@ function Item({ newContacts, section, strings }: { newContacts: number; section:
   if (section.locked) {
     return (
       <SidebarMenuItem>
-        <SidebarMenuButton disabled size="lg">
+        {/* On the rail the large button keeps the icon's padding, like the others. */}
+        <SidebarMenuButton className="group-data-[collapsible=icon]:p-2!" disabled size="lg" tooltip={label}>
           <Icon />
           <span className="grid flex-1 text-left leading-tight">
             <span className="truncate">{label}</span>
@@ -115,11 +118,22 @@ function Item({ newContacts, section, strings }: { newContacts: number; section:
   const count = section.badge === 'newContacts' ? newContacts : 0
   return (
     <SidebarMenuItem>
-      <ActiveLink exact={section.href === '/admin'} href={section.href}>
+      <ActiveLink exact={section.href === '/admin'} href={section.href} tooltip={label}>
         <Icon />
         <span>{label}</span>
       </ActiveLink>
-      {count > 0 && <SidebarMenuBadge>{count}</SidebarMenuBadge>}
+      {count > 0 && (
+        <>
+          <SidebarMenuBadge>{count}</SidebarMenuBadge>
+          {/* The stock badge hides on the rail; this copy sits on the icon there, and only there. */}
+          <span
+            className="pointer-events-none absolute -top-1 -right-1 hidden h-4 min-w-4 items-center justify-center rounded-full bg-sidebar-primary px-1 text-xs leading-none font-medium text-sidebar-primary-foreground tabular-nums group-data-[collapsible=icon]:flex"
+            data-testid="sidebar-badge-rail"
+          >
+            {count}
+          </span>
+        </>
+      )}
     </SidebarMenuItem>
   )
 }
@@ -134,18 +148,19 @@ function Menu({ items, newContacts, strings }: { items: ResolvedSection[]; newCo
   )
 }
 
-export function Sidebar({ logoutHref, newContacts, sections, site, strings, suburMark, themeToggle, user }: SidebarProps): JSX.Element {
+export function Sidebar({ expanded = true, logoutHref, newContacts, sections, site, strings, suburMark, themeToggle, user }: SidebarProps): JSX.Element {
   const account = sections.filter((section) => section.group === 'account')
   const accountLink = account.find((section) => section.id === 'account')
   const accountItems = account.filter((section) => section !== accountLink)
 
   return (
     // The width is the engine's navigation column, which holds the sidebar; `data-panel` scopes the panel's reset.
-    <SidebarProvider className="h-full min-h-0" data-panel="" style={{ '--sidebar-width': 'var(--nav-width)' } as CSSProperties}>
-      <SidebarRoot collapsible="none" data-testid="panel-sidebar">
+    <PanelSidebarProvider className="h-full min-h-0" data-panel="" expanded={expanded} style={{ '--sidebar-width': 'var(--nav-width)' } as CSSProperties}>
+      <PanelSidebarRoot data-testid="panel-sidebar">
         {/* The header band lines up with the engine's: its menu button sits in the gutter left of the client's name. */}
         <SidebarHeader className="h-(--app-header-height) justify-center pl-(--gutter-h)">
-          <SidebarMenu>
+          {/* On the rail the band holds only the engine's menu button. */}
+          <SidebarMenu className="group-data-[collapsible=icon]:hidden">
             <SidebarMenuItem>
               <SidebarMenuButton asChild size="lg">
                 <Link href="/admin">
@@ -175,11 +190,13 @@ export function Sidebar({ logoutHref, newContacts, sections, site, strings, subu
 
         <SidebarSeparator className="mx-0" />
         <SidebarFooter>
+          <SidebarCollapseButton collapse={strings.sidebarCollapse} expand={strings.sidebarExpand} />
           {accountItems.length > 0 && <Menu items={accountItems} newContacts={newContacts} strings={strings} />}
           {accountLink && (
             <SidebarMenu>
-              <SidebarMenuItem>
-                <ActiveLink exact={false} href={accountLink.href} size="lg">
+              {/* The user, and the theme button at the end of the row; on the rail, one above the other. */}
+              <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
+                <ActiveLink className="min-w-0 flex-1" exact={false} href={accountLink.href} size="lg" tooltip={user.name}>
                   <Avatar className="size-8">
                     <AvatarFallback>{initials(user.name)}</AvatarFallback>
                   </Avatar>
@@ -188,13 +205,14 @@ export function Sidebar({ logoutHref, newContacts, sections, site, strings, subu
                     <span className="truncate text-xs text-muted-foreground">{strings[accountLink.labelKey]}</span>
                   </span>
                 </ActiveLink>
+                {themeToggle}
               </SidebarMenuItem>
             </SidebarMenu>
           )}
           <SidebarMenu>
             <SidebarMenuItem>
               {/* A full navigation: the engine's sign-out screen signs out on mount, so it is never prefetched. */}
-              <SidebarMenuButton asChild>
+              <SidebarMenuButton asChild tooltip={strings.navLogout}>
                 <a data-testid="panel-logout" href={logoutHref}>
                   <LogOutIcon />
                   <span>{strings.navLogout}</span>
@@ -202,15 +220,15 @@ export function Sidebar({ logoutHref, newContacts, sections, site, strings, subu
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
-          {themeToggle}
+          {!accountLink && themeToggle}
           {suburMark && (
-            <p className="flex items-baseline gap-2 px-2 pb-1">
+            <p className="flex items-baseline gap-2 px-2 pb-1 group-data-[collapsible=icon]:hidden">
               <span className="font-wordmark text-xl leading-none text-sidebar-primary">Subur</span>
               <span className="text-xs text-muted-foreground">{strings.clientPanel}</span>
             </p>
           )}
         </SidebarFooter>
-      </SidebarRoot>
-    </SidebarProvider>
+      </PanelSidebarRoot>
+    </PanelSidebarProvider>
   )
 }

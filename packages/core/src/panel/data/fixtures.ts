@@ -2,6 +2,8 @@
 import type {
   ActivityItem,
   AgendaSummary,
+  BoardData,
+  CalendarData,
   ContactDetail,
   ContactRow,
   ContactsData,
@@ -92,6 +94,30 @@ export const fullContacts: ContactsData = {
   tab: 'all',
   team: [ada, berta],
   totalPages: 1,
+}
+
+/** The board: the six contacts above in their columns, the newest first. */
+export const fullBoard: BoardData = {
+  closedWindowDays: 90,
+  columns: {
+    contacted: contactRows.filter((r) => r.status === 'contacted'),
+    lost: contactRows.filter((r) => r.status === 'lost'),
+    new: contactRows.filter((r) => r.status === 'new'),
+    quoted: contactRows.filter((r) => r.status === 'quoted'),
+    won: contactRows.filter((r) => r.status === 'won'),
+  },
+  team: [ada, berta],
+  truncated: false,
+}
+
+/** January 2026: two follow-ups in the grid (one on the 15th, one on the first Monday drawn) and one open contact without. */
+export const fullCalendar: CalendarData = {
+  events: [
+    contactRows[2] as ContactRow,
+    row(7, { channel: 'phone', followUpOn: '2025-12-29', name: 'Dídac Exemple', status: 'quoted', subject: 'Canvi de finestres' }),
+  ],
+  month: '2026-01',
+  undated: [contactRows[3] as ContactRow],
 }
 
 export const webDisconnected: WebFigures = { state: 'disconnected' }

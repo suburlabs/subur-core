@@ -16,7 +16,7 @@ const NOT_BUILT_YET = ['src/panel/screens/charts/StatusRing.tsx']
 describe('\'use client\' (spec §3.1)', () => {
   it('cada mòdul de client de src el conserva a dist', () => {
     const clientSources = walk(path.join(PKG, 'src')).filter((f) => /\.(ts|tsx)$/.test(f) && isClient(f))
-    expect(clientSources).toHaveLength(81)
+    expect(clientSources).toHaveLength(86)
     const unbuilt = clientSources.filter((f) => !existsSync(distOf(f))).map((f) => path.relative(PKG, f))
     expect(unbuilt).toEqual(NOT_BUILT_YET)
     // Every built client module keeps its directive, and no other built module gains one.

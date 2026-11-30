@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { type FormEvent, type JSX, lazy, type MouseEvent, Suspense, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 
 import { type ContactActions, createRestActions, messageOf } from '../client/actions.js'
-import type { AgendaSummary, ContactRow, ContactsData, ContactsTab, ContactStatus } from '../data/types.js'
+import type { AgendaSummary, BoardData, CalendarData, ContactRow, ContactsData, ContactsTab, ContactStatus } from '../data/types.js'
 import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import { Badge } from '../ui/badge.js'
@@ -20,19 +20,26 @@ import { TooltipProvider } from '../ui/tooltip.js'
 import { cn } from '../../utilities/ui.js'
 import { AgendaViewTabs } from './AgendaViewTabs.js'
 import { ContactDetailPanel } from './ContactDetailPanel.js'
-import { agendaHref, type AgendaState, type AgendaView, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
+import { agendaHref, type AgendaNav, type AgendaState, type AgendaView, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
 import { FigureCard } from './FigureCard.js'
 import { NewContactDialog } from './NewContactDialog.js'
 import { ScreenHeader } from './ScreenHeader.js'
 import { StatusControls, StatusPill } from './StatusPill.js'
 import { useKeepFocus } from './useKeepFocus.js'
 
-// The summary view (and the chart library under it) loads only when it is open, never with the panel's first load.
+// Each view but the list loads only when it is open, never with the panel's first load: the summary with the chart library,
+// the board with the drag library, the calendar with the date library and its locales.
 const AgendaSummaryView = lazy(() => import('./AgendaSummaryView.js').then((m) => ({ default: m.AgendaSummaryView })))
+const AgendaBoardView = lazy(() => import('./AgendaBoardView.js').then((m) => ({ default: m.AgendaBoardView })))
+const AgendaCalendarView = lazy(() => import('./AgendaCalendarView.js').then((m) => ({ default: m.AgendaCalendarView })))
 
 export type ContactsScreenProps = {
   /** The writes; the browser's REST client by default. */
   actions?: ContactActions
+  /** The board view's data, loaded only for that view. */
+  board?: BoardData
+  /** The calendar view's data, loaded only for that view. */
+  calendar?: CalendarData
   data: ContactsData
   locale: PanelLocale
   /** The request's time (ISO): relative times come out the same on the server and in the browser. */
@@ -42,7 +49,7 @@ export type ContactsScreenProps = {
   strings: PanelStrings
   /** The summary view's data, loaded only for that view. */
   summary?: AgendaSummary
-  /** The view in the address. The board and the calendar show the list until they exist. */
+  /** The view in the address. A view whose data did not come shows the list. */
   view: AgendaView
 }
 
@@ -73,6 +80,8 @@ const FIGURES: readonly { hint: PanelKey; label: PanelKey; tab: Exclude<Contacts
  */
 export function ContactsScreen({
   actions: given,
+  board,
+  calendar,
   data,
   locale,
   now,
@@ -105,7 +114,7 @@ export function ContactsScreen({
 
   const format = useMemo(() => contactFormatOf(locale, now, strings), [locale, now, strings])
 
-  const current: AgendaState = { id: selectedId, month: null, page: data.page, query: data.query, tab: data.tab, view }
+  const current: AgendaState = { id: selectedId, month: calendar?.month ?? null, page: data.page, query: data.query, tab: data.tab, view }
   const hrefWith = (change: Partial<AgendaState>) => agendaHref(pathname, { ...current, ...change })
   const navigate = (change: Partial<AgendaState>) => {
     setListError(null)
@@ -140,12 +149,17 @@ export function ContactsScreen({
     }
   }
 
+  const nav: AgendaNav = { follow, go: navigate, href: hrefWith, selectedId }
+
   const search = (event: FormEvent) => {
     event.preventDefault()
     navigate({ id: null, page: 1, query: query.trim() })
   }
 
-  const showSummary = view === 'summary' && summary !== undefined
+  /** The view drawn: the one in the address when its data came, the list otherwise. */
+  const shown: AgendaView =
+    (view === 'summary' && summary) || (view === 'board' && board) || (view === 'calendar' && calendar) ? view : 'list'
+  const viewLoading = <Skeleton className="h-[40rem] w-full rounded-xl" data-testid="view-loading" />
   const active = TABS.find((t) => t.tab === data.tab) ?? (TABS[0] as (typeof TABS)[number])
   const searching = data.query !== ''
   /** An empty page beyond the first is not an empty list: the data layer avoids it, and the screen never calls it "nothing here". */
@@ -173,7 +187,7 @@ export function ContactsScreen({
           title={strings.contactsTitle}
         />
 
-        {!showSummary && (
+        {shown === 'list' && (
           <section aria-label={strings.contactsFiguresLabel} className="grid grid-cols-3 gap-2 @min-[560px]:gap-3" role="region">
             {FIGURES.map((figure) => (
               <FigureCard key={figure.tab} label={strings[figure.label]} note={strings[figure.hint]} value={data.counts[figure.tab]} />
@@ -188,16 +202,24 @@ export function ContactsScreen({
           )}
         >
           <div
-            aria-label={strings[VIEW_LABELS[view]]}
+            aria-label={strings[VIEW_LABELS[shown]]}
             className="min-w-0 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             data-testid="agenda-view"
             ref={viewRef}
             role="region"
             tabIndex={-1}
           >
-            {showSummary && summary ? (
-              <Suspense fallback={<Skeleton className="h-[40rem] w-full rounded-xl" data-testid="view-loading" />}>
+            {shown === 'summary' && summary ? (
+              <Suspense fallback={viewLoading}>
                 <AgendaSummaryView locale={locale} now={now} strings={strings} summary={summary} />
+              </Suspense>
+            ) : shown === 'board' && board ? (
+              <Suspense fallback={viewLoading}>
+                <AgendaBoardView actions={actions} board={board} locale={locale} nav={nav} now={now} onChanged={onChanged} strings={strings} />
+              </Suspense>
+            ) : shown === 'calendar' && calendar ? (
+              <Suspense fallback={viewLoading}>
+                <AgendaCalendarView actions={actions} calendar={calendar} locale={locale} nav={nav} now={now} onChanged={onChanged} strings={strings} />
               </Suspense>
             ) : (
               <section

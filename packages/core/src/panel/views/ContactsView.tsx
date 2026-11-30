@@ -2,6 +2,8 @@ import type { AdminViewServerProps } from 'payload'
 import type { JSX } from 'react'
 
 import { getAgendaSummary } from '../data/agenda.js'
+import { getBoardData } from '../data/board.js'
+import { getCalendarData } from '../data/calendar.js'
 import { getContactsData } from '../data/contacts.js'
 import type { ContactsTab } from '../data/types.js'
 import { panelLocaleOf, stringsFor } from '../i18n/strings.js'
@@ -46,13 +48,17 @@ export async function ContactsView(view: AdminViewServerProps): Promise<JSX.Elem
   const ctx = panelContextOf(view)
   const language = view.initPageResult.req.i18n.language
   const query = contactsQueryOf(view.searchParams)
-  const [data, summary] = await Promise.all([
+  const [data, summary, board, calendar] = await Promise.all([
     getContactsData(ctx, query),
-    query.view === 'summary' ? getAgendaSummary(ctx) : Promise.resolve(undefined),
+    query.view === 'summary' ? getAgendaSummary(ctx) : undefined,
+    query.view === 'board' ? getBoardData(ctx) : undefined,
+    query.view === 'calendar' ? getCalendarData(ctx, query.month) : undefined,
   ])
   return (
     <PanelFrame view={view}>
       <ContactsScreen
+        board={board}
+        calendar={calendar}
         data={data}
         locale={panelLocaleOf(language)}
         now={ctx.now.toISOString()}

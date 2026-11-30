@@ -90,6 +90,18 @@ export type AgendaSummary = {
   weekly: { count: number; inProgress: boolean; weekStart: string }[]
 }
 
+/**
+ * The agenda's board (decision P): every open contact, and in the won and lost columns only those closed in the last
+ * `closedWindowDays` days by their history. Above BOARD_LIMIT cards the most recent ones, with `truncated`.
+ */
+export type BoardData = { closedWindowDays: 90; columns: Record<ContactStatus, ContactRow[]>; team: TeamRef[]; truncated: boolean }
+
+/**
+ * The agenda's calendar for `month` (`YYYY-MM`): `events`, the open contacts with a follow-up inside the visible grid
+ * (Monday to Sunday, six weeks); `undated`, the open contacts without one. A closed contact is in neither.
+ */
+export type CalendarData = { events: ContactRow[]; month: string; undated: ContactRow[] }
+
 export type HomeData = {
   activity: ActivityItem[]
   byStatus: StatusCounts

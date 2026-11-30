@@ -200,17 +200,25 @@ describe('engine behaviours the panel relies on', () => {
     const names = [...namesIn(engineScss, /\.(-?[a-z_][\w-]*)/gi)]
     const dir = mkdtempSync(path.join(tmpdir(), 'subur-engine-classes-'))
     writeFileSync(path.join(dir, 'page.html'), `<div class="${names.join(' ')}">`)
-    writeFileSync(path.join(dir, 'panel.css'), `@import '${path.join(PKG, 'dist/css/panel.css')}';\n@source './page.html';\n`)
-    const script = `
-      import { createRequire } from 'node:module'
-      import { readFileSync } from 'node:fs'
-      const req = createRequire(${JSON.stringify(path.join(PKG, 'package.json'))})
-      const postcss = createRequire(req.resolve('@tailwindcss/postcss'))('postcss')
-      const from = ${JSON.stringify(path.join(dir, 'panel.css'))}
-      const out = await postcss([req('@tailwindcss/postcss')({ base: ${JSON.stringify(dir)} })]).process(readFileSync(from, 'utf8'), { from })
-      process.stdout.write(out.css)`
-    const css = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })
-    const utilities = names.filter((name) => new RegExp(`\\.${escape(name)}\\s*\\{`).test(css))
+    writeFileSync(path.join(dir, 'empty.html'), '<div>')
+    const compile = (page: string) => {
+      writeFileSync(path.join(dir, 'panel.css'), `@import '${path.join(PKG, 'dist/css/panel.css')}';\n@source './${page}';\n`)
+      const script = `
+        import { createRequire } from 'node:module'
+        import { readFileSync } from 'node:fs'
+        const req = createRequire(${JSON.stringify(path.join(PKG, 'package.json'))})
+        const postcss = createRequire(req.resolve('@tailwindcss/postcss'))('postcss')
+        const from = ${JSON.stringify(path.join(dir, 'panel.css'))}
+        const out = await postcss([req('@tailwindcss/postcss')({ base: ${JSON.stringify(dir)} })]).process(readFileSync(from, 'utf8'), { from })
+        process.stdout.write(out.css)`
+      return execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })
+    }
+    // A rule the page brings in that the stylesheet does not have without it: panel-engine.css styles some engine classes
+    // (the toasts) on purpose, and those rules are there either way.
+    const rule = (name: string) => new RegExp(`\\.${escape(name)}\\s*\\{`)
+    const css = compile('page.html')
+    const withoutPage = compile('empty.html')
+    const utilities = names.filter((name) => rule(name).test(css) && !rule(name).test(withoutPage))
     expect(names).toContain('table')
     expect(utilities.filter((name) => !SAME_MEANING.includes(name))).toEqual([])
   })

@@ -43,6 +43,10 @@ describe('panel notifier', () => {
     expect(occurrences(bundle, ':where([data-sonner-toaster][dir="ltr"])')).toBe(1)
     expect(occurrences(bundle, '"data-sonner-toaster"')).toBe(1)
     expect(occurrences(bundle, 'className:"payload-toast-container"')).toBe(1)
+    // The engine's toasts are unstyled by the library and carry the engine's class names; the action is the library's
+    // `[data-button]`. panel-engine.css styles all of them (a success in the panel's colours, an action that never wraps).
+    expect(bundle).toMatch(/classNames:\{closeButton:"payload-toast-close-button"[^}]*success:"toast-success"[^}]*toast:"payload-toast-item"[^}]*\},unstyled:!0/)
+    expect(bundle).toContain('"data-button":!0')
   })
 
   it('our screens\' toasts go through the engine\'s function, with the action', async () => {

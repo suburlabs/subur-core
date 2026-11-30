@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { panelStrings } from '../../../../packages/core/src/panel/i18n/strings.js'
 import { login } from '../helpers/login'
 import { cleanupTestUser, seedTestUser, testClientUser } from '../helpers/seedUser'
 
@@ -39,15 +40,21 @@ test.describe('panel shell', () => {
     await expect(sidebar(page).locator('a[href="/admin/collections/media"]')).toHaveAttribute('aria-current', 'page')
   })
 
-  test('the theme switch sets the engine theme, and it survives a reload', async ({ page }) => {
+  test('the theme button sets the engine theme, says which theme it switches to, and the choice survives a reload', async ({ page }) => {
     await login({ page, user: testClientUser })
-    await sidebar(page).getByTestId('theme-dark').click()
+    const toggle = sidebar(page).getByTestId('theme-toggle')
+    // Start from the light theme, whatever the browser prefers.
+    if ((await page.locator('html').getAttribute('data-theme')) === 'dark') await toggle.click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await expect(toggle).toHaveAccessibleName(panelStrings.en.themeToDark)
+
+    await toggle.click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await expect(sidebar(page).getByTestId('theme-dark')).toHaveAttribute('data-state', 'on')
+    await expect(sidebar(page).getByTestId('theme-toggle')).toHaveAccessibleName(panelStrings.en.themeToLight)
 
-    await sidebar(page).getByTestId('theme-light').click()
+    await sidebar(page).getByTestId('theme-toggle').click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')

@@ -75,7 +75,8 @@ export const ENGINE_SURFACE: {
     },
     {
       name: 'nav-state',
-      description: "The engine's navigation state (`useNav`) and the default template's grid, which shows and hides the column by it.",
+      description:
+        "The engine's navigation state (`useNav`) and the default template's grid, which shows and hides the column by it and sizes it by `--nav-width` (narrowed to the rail when the sidebar folds).",
       test: 'examples/demo/tests/e2e/panelShell.e2e.spec.ts',
     },
     {
@@ -87,7 +88,7 @@ export const ENGINE_SURFACE: {
     {
       name: 'engine-toast',
       description:
-        "A toast raised through the engine's toast function (`toast` from its UI package) shows in the container the engine mounts on every admin page, with its action; our screens raise theirs that way (`useNotify`).",
+        "A toast raised through the engine's toast function (`toast` from its UI package) shows in the container the engine mounts on every admin page, with its action; our screens raise theirs that way (`useNotify`). The engine's toasts are unstyled by the toast library, carry its class names for the item and its types, and render the action as the library's `[data-button]`, which panel-engine.css styles.",
       test: 'packages/core/tests/int/panelNotify.int.spec.tsx',
     },
     {
@@ -130,6 +131,13 @@ export const ENGINE_SURFACE: {
     '.btn--disabled',
     // shell/NavDrawer.tsx: the sidebar's <aside> carries it so the default template's grid shows and hides it.
     '.nav',
+    // panel-engine.css: the default template's grid narrows its navigation column when the sidebar folds to its rail.
+    '.template-default',
+    // panel-engine.css: the toasts' colours and their action button (the toast library's `[data-button]`).
+    '.payload-toast-container',
+    '.payload-toast-item',
+    '.toast-success',
+    '.payload-toast-close-button',
   ],
   cssVariables: [
     '--theme-bg',
