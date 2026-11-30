@@ -1,0 +1,233 @@
+// core/packages/core/tests/int/accountScreen.int.spec.tsx — «El meu compte», rendered with fixed data and mocked actions
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
+
+import { type AccountActions, createAccountActions, PanelActionError } from '../../src/panel/client/actions.js'
+import type { AccountData } from '../../src/panel/data/account.js'
+import { panelStrings } from '../../src/panel/i18n/strings.js'
+import { AccountScreen } from '../../src/panel/screens/AccountScreen.js'
+import { type PanelNotifier, PanelNotifierContext } from '../../src/panel/screens/notify.js'
+import { ThemeToggle } from '../../src/panel/shell/ThemeToggle.js'
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
+vi.mock('next/navigation', () => ({ usePathname: () => '/admin/me', useRouter: () => router }))
+// The view hands in the sidebar's own theme button; only the engine's theme state behind it is stood in for.
+vi.mock('@payloadcms/ui', () => ({ useTheme: () => ({ setTheme: vi.fn(), theme: 'light' }) }))
+
+const ca = panelStrings.ca
+const DATA: AccountData = { email: 'marta@exemple.test', id: 7, language: 'ca', name: 'Marta Ribas', role: 'member' }
+
+type MockActions = { [K in keyof AccountActions]: Mock<AccountActions[K]> }
+let mock: MockActions
+let notify: { error: Mock<PanelNotifier['error']>; success: Mock<PanelNotifier['success']> }
+let onChanged: Mock<() => void>
+let onSignedOut: Mock<() => void>
+
+beforeAll(() => {
+  // Radix measures and captures the pointer; jsdom has none of it.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Element.prototype.hasPointerCapture ??= () => false
+  Element.prototype.releasePointerCapture ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
+})
+
+beforeEach(() => {
+  mock = {
+    changePassword: vi.fn<AccountActions['changePassword']>().mockResolvedValue(undefined),
+    saveProfile: vi.fn<AccountActions['saveProfile']>().mockResolvedValue(undefined),
+    setLanguage: vi.fn<AccountActions['setLanguage']>().mockResolvedValue(undefined),
+    signOutEverywhere: vi.fn<AccountActions['signOutEverywhere']>().mockResolvedValue(undefined),
+  }
+  notify = { error: vi.fn<PanelNotifier['error']>(), success: vi.fn<PanelNotifier['success']>() }
+  onChanged = vi.fn<() => void>()
+  onSignedOut = vi.fn<() => void>()
+  router.refresh.mockClear()
+})
+
+afterEach(cleanup)
+
+const show = (data: AccountData = DATA, themeToggle: ReactNode = <ThemeToggle toDark={ca.themeToDark} toLight={ca.themeToLight} />) =>
+  render(
+    <PanelNotifierContext.Provider value={notify}>
+      <AccountScreen
+        actions={mock}
+        data={data}
+        languageCookie="subur-lng"
+        loginHref="/admin/login"
+        onChanged={onChanged}
+        onSignedOut={onSignedOut}
+        strings={ca}
+        themeToggle={themeToggle}
+      />
+    </PanelNotifierContext.Provider>,
+  )
+
+const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+const type = (label: string, value: string) => fireEvent.change(input(label), { target: { value } })
+const deferred = () => {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => (resolve = done))
+  return { promise, resolve }
+}
+
+describe('account screen', () => {
+  it('shows the three sections and no role control', () => {
+    show()
+    expect(screen.getByRole('heading', { level: 1, name: ca.navAccount })).toBeTruthy()
+    for (const name of [ca.accountProfile, ca.accountPreferences, ca.accountSecurity]) expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy()
+    // The role is said, never offered: no select, no field, no option for it.
+    expect(screen.getByText(new RegExp(ca.teamRoleMember))).toBeTruthy()
+    expect(screen.queryAllByRole('combobox')).toHaveLength(0)
+    expect(screen.queryByLabelText(new RegExp(ca.teamRole, 'i'))).toBeNull()
+    expect(screen.queryByRole('option')).toBeNull()
+    // The theme control the view hands in sits in the preferences.
+    expect(within(screen.getByTestId('account-preferences')).getByRole('button', { name: ca.themeToDark })).toBeTruthy()
+  })
+
+  it('fills the profile with visible labels and the right autocomplete tokens; the password never', () => {
+    show()
+    expect(input(ca.accountName).value).toBe('Marta Ribas')
+    expect(input(ca.accountName).autocomplete).toBe('name')
+    expect(input(ca.accountEmail).value).toBe('marta@exemple.test')
+    expect(input(ca.accountEmail).autocomplete).toBe('email')
+    expect(input(ca.accountEmail).type).toBe('email')
+    for (const label of [ca.accountNewPassword, ca.accountRepeatPassword]) {
+      expect(input(label).value).toBe('')
+      expect(input(label).type).toBe('password')
+      expect(input(label).getAttribute('autocomplete')).toBe('new-password')
+    }
+    // Every field's label is on screen, not only for screen readers.
+    for (const label of [ca.accountName, ca.accountEmail, ca.accountNewPassword, ca.accountRepeatPassword])
+      expect(screen.getByText(label).className).not.toContain('sr-only')
+  })
+
+  it('saves the profile, waits with the button disabled, then confirms with a toast and reloads', async () => {
+    const pending = deferred()
+    mock.saveProfile.mockReturnValue(pending.promise)
+    show()
+    type(ca.accountName, '  Marta Nova  ')
+    type(ca.accountEmail, ' marta.nova@exemple.test ')
+    const save = screen.getByRole('button', { name: ca.accountSave })
+    fireEvent.click(save)
+    expect(mock.saveProfile).toHaveBeenCalledWith({ email: 'marta.nova@exemple.test', name: 'Marta Nova' })
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(true))
+    await act(async () => pending.resolve())
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith(ca.accountSaved))
+    expect(onChanged).toHaveBeenCalled()
+    expect((save as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('shows the server message when a save is refused', async () => {
+    mock.saveProfile.mockRejectedValue(new PanelActionError('La demo no desa canvis', 403))
+    show()
+    type(ca.accountName, 'Marta Nova')
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
+    expect(await screen.findByText('La demo no desa canvis')).toBeTruthy()
+    // Nothing typed is lost, nothing reloads and no success is claimed.
+    expect(input(ca.accountName).value).toBe('Marta Nova')
+    expect(onChanged).not.toHaveBeenCalled()
+    expect(notify.success).not.toHaveBeenCalled()
+    expect((screen.getByRole('button', { name: ca.accountSave }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('shows a refusal the engine gives on the email field under that field', async () => {
+    mock.saveProfile.mockRejectedValue(new PanelActionError('El camp no és vàlid: correu', 400, { message: 'Aquest correu ja és en ús', path: 'email' }))
+    show()
+    type(ca.accountEmail, 'algu@exemple.test')
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
+    const message = await screen.findByText('Aquest correu ja és en ús')
+    expect(input(ca.accountEmail).getAttribute('aria-invalid')).toBe('true')
+    expect(input(ca.accountEmail).getAttribute('aria-describedby')).toContain(message.id)
+    expect(input(ca.accountEmail).value).toBe('algu@exemple.test')
+  })
+
+  it('a mismatched or empty new password is caught before anything is sent', async () => {
+    show()
+    const change = screen.getByRole('button', { name: ca.accountChangePassword })
+    fireEvent.click(change)
+    expect(await screen.findByText(ca.accountPasswordNeeded)).toBeTruthy()
+    type(ca.accountNewPassword, 'una-de-nova')
+    type(ca.accountRepeatPassword, 'una-altra')
+    fireEvent.click(change)
+    expect(await screen.findByText(ca.accountPasswordMismatch)).toBeTruthy()
+    expect(mock.changePassword).not.toHaveBeenCalled()
+  })
+
+  it('changes the password, then empties both fields and confirms with a toast', async () => {
+    show()
+    type(ca.accountNewPassword, 'una-de-nova')
+    type(ca.accountRepeatPassword, 'una-de-nova')
+    fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith(ca.accountPasswordChanged))
+    expect(mock.changePassword).toHaveBeenCalledWith('una-de-nova')
+    expect(input(ca.accountNewPassword).value).toBe('')
+    expect(input(ca.accountRepeatPassword).value).toBe('')
+  })
+
+  it('a refused password shows the server message on the field and keeps what was typed', async () => {
+    mock.changePassword.mockRejectedValue(new PanelActionError('El camp no és vàlid: contrasenya', 400, { message: 'Massa curta', path: 'password' }))
+    show()
+    type(ca.accountNewPassword, 'ab')
+    type(ca.accountRepeatPassword, 'ab')
+    fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
+    expect(await screen.findByText('Massa curta')).toBeTruthy()
+    expect(input(ca.accountNewPassword).getAttribute('aria-invalid')).toBe('true')
+    expect(input(ca.accountNewPassword).value).toBe('ab')
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('signing out everywhere asks first in the panel’s dialog, never the browser’s', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    show()
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSignOutEverywhere }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(ca.accountSignOutEverywhereTitle)).toBeTruthy()
+    expect(mock.signOutEverywhere).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.accountSignOutEverywhere }))
+    await waitFor(() => expect(onSignedOut).toHaveBeenCalled())
+    expect(mock.signOutEverywhere).toHaveBeenCalledTimes(1)
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('a refused sign-out everywhere shows the server message and keeps the session', async () => {
+    mock.signOutEverywhere.mockRejectedValue(new PanelActionError('A la demo no es desa', 403))
+    show()
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSignOutEverywhere }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: ca.accountSignOutEverywhere }))
+    expect(await screen.findByText('A la demo no es desa')).toBeTruthy()
+    expect(onSignedOut).not.toHaveBeenCalled()
+  })
+
+  it('switching the language sets it, reloads the panel and confirms in the new language', async () => {
+    show()
+    // One choice of three, each language named in itself.
+    const group = screen.getByRole('radiogroup', { name: ca.accountLanguage })
+    expect(within(group).getAllByRole('radio').map((radio) => radio.getAttribute('lang'))).toEqual(['ca', 'es', 'en'])
+    expect(within(group).getByRole('radio', { name: 'Català' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(within(group).getByRole('radio', { name: 'English' }))
+    await waitFor(() => expect(mock.setLanguage).toHaveBeenCalledWith('en'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(notify.success).toHaveBeenCalledWith(panelStrings.en.accountLanguageSaved)
+  })
+})
+
+describe('account actions in the browser', () => {
+  it('the language is the cookie the engine reads, for the whole site and a year', async () => {
+    const actions = createAccountActions({ id: 7, languageCookie: 'subur-lng' }, vi.fn() as unknown as typeof fetch)
+    const writes: string[] = []
+    Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: (value: string) => void writes.push(value) })
+    try {
+      await actions.setLanguage('es')
+    } finally {
+      // Back to the document's own cookie jar.
+      Reflect.deleteProperty(document, 'cookie')
+    }
+    expect(writes).toEqual(['subur-lng=es; path=/; max-age=31536000'])
+  })
+})

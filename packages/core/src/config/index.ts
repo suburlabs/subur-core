@@ -83,6 +83,8 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
         // dashboard, which the engine already frames with that template.
         views: {
           contacts: { Component: '@suburlabs/core/admin#ContactsView', path: '/contacts' },
+          // «El meu compte» for owners and members; the superadmin keeps the engine's account screen (`/account`).
+          me: { Component: '@suburlabs/core/admin#AccountView', path: '/me' },
           dashboard: { Component: '@suburlabs/core/admin#HomeView' },
           // `exact`: the engine matches a path as a prefix, so `/help` would otherwise also take `/help/<slug>`.
           help: { Component: '@suburlabs/core/admin#HelpView', exact: true, path: '/help' },

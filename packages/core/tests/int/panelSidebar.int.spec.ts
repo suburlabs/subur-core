@@ -59,12 +59,17 @@ describe('panel sidebar', () => {
     expect(html).toContain(strings.locked)
   })
 
-  it('labels the groups and leads the user block to the account', () => {
+  it('labels the groups and leads the user block to the own account, the superadmin to the engine’s', () => {
     const html = render()
     expect(html).toContain(strings.groupContent)
     expect(html).toContain(strings.groupClients)
     expect(html).toContain('Marta Ribas')
-    expect(html).toContain('href="/admin/account"')
+    expect(html).toContain('href="/admin/me"')
+    expect(html).not.toContain('href="/admin/account"')
+    expect(render({ sections: resolveSections({ moduleIds: [], role: 'member' }) })).toContain('href="/admin/me"')
+    const operator = render({ sections: resolveSections({ moduleIds: [], role: 'superadmin' }) })
+    expect(operator).toContain('href="/admin/account"')
+    expect(operator).not.toContain('href="/admin/me"')
   })
 
   it('offers sign-out at the href it is given', () => {

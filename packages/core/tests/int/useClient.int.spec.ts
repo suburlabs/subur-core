@@ -13,7 +13,7 @@ const distOf = (file: string) => path.join(PKG, 'dist', path.relative(path.join(
 describe('\'use client\' (spec §3.1)', () => {
   it('cada mòdul de client de src el conserva a dist', () => {
     const clientSources = walk(path.join(PKG, 'src')).filter((f) => /\.(ts|tsx)$/.test(f) && isClient(f))
-    expect(clientSources).toHaveLength(89)
+    expect(clientSources).toHaveLength(90)
     // Every client module reaches dist and keeps its directive there, and no other built module gains one.
     expect(clientSources.filter((f) => !existsSync(distOf(f))).map((f) => path.relative(PKG, f))).toEqual([])
     expect(clientSources.filter((f) => !isClient(distOf(f))).map((f) => path.relative(PKG, f))).toEqual([])

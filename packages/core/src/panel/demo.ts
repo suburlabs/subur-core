@@ -1,6 +1,7 @@
 import {
   APIError,
   type CollectionAfterChangeHook,
+  type CollectionAfterLogoutHook,
   type CollectionBeforeOperationHook,
   type CollectionConfig,
   type Config,
@@ -83,6 +84,17 @@ const demoGlobalGuard: GlobalBeforeOperationHook = ({ args, operation, overrideA
 }
 
 /**
+ * Signing out everywhere ends the sessions of everyone on the shared account. The engine's sign-out runs no
+ * `beforeOperation`, but it runs `afterLogout` before it removes any session, so the refusal is here. Over REST it is
+ * the `allSessions=true` query; over GraphQL the hook cannot see the argument, so a visitor's GraphQL sign-out is refused
+ * whole (the panel signs out over REST). Signing out of one's own session keeps working.
+ */
+const demoLogoutGuard: CollectionAfterLogoutHook = ({ req }) => {
+  if (!isRestricted(req)) return
+  if (req.payloadAPI === 'GraphQL' || req.searchParams.get('allSessions') === 'true') throw new DemoBlocked(req)
+}
+
+/**
  * Deletes the submission the guard marked, inside the request's transaction, straight through the database adapter: no
  * operation hook runs again (the guard would refuse the delete) and there is no contact or file to clean up.
  */
@@ -120,6 +132,7 @@ const withCollectionGuard = (collection: CollectionConfig): CollectionConfig => 
     hooks: {
       ...hooks,
       ...(collection.slug === 'form-submissions' && { afterChange: [...(hooks.afterChange ?? []), demoDiscardSubmission] }),
+      ...(collection.auth && { afterLogout: [demoLogoutGuard, ...(hooks.afterLogout ?? [])] }),
       // First, so no other hook does any work for an operation that is refused.
       beforeOperation: [guardCollection(collection.slug), ...(hooks.beforeOperation ?? [])],
     },

@@ -1,15 +1,21 @@
 // Runs in the browser: no engine imports and no Node APIs, so the screens can use it as they are.
 import { noonStored } from '../data/today.js'
 import type { ContactChannel, ContactStatus, InviteResult } from '../data/types.js'
+import type { PanelLocale } from '../i18n/strings.js'
 
-/** A failed request: the server's message when it sent one, and the HTTP status. */
+/** The field a refusal names, with the engine's message for it (a validation error names its field). */
+export type PanelFieldError = { message: string; path: string }
+
+/** A failed request: the server's message when it sent one, the HTTP status and, when the engine names one, the field. */
 export class PanelActionError extends Error {
+  readonly field?: PanelFieldError
   readonly status: number
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, field?: PanelFieldError) {
     super(message)
     this.name = 'PanelActionError'
     this.status = status
+    if (field) this.field = field
   }
 }
 
@@ -44,40 +50,65 @@ export type TeamActions = {
   setRole(id: number, role: 'admin' | 'member'): Promise<void>
 }
 
+/** The signed-in user's own account. Every write targets the account the actions were made for, and never a role. */
+export type AccountActions = {
+  changePassword(next: string): Promise<void>
+  saveProfile(input: { email: string; name: string }): Promise<void>
+  setLanguage(locale: PanelLocale): Promise<void>
+  signOutEverywhere(): Promise<void>
+}
+
 const GENERIC_ERROR = 'The request failed.'
 
-/** The engine answers `{ errors: [{ message }] }`; one of our endpoints answers `{ message }`. */
-async function serverMessageOf(response: Response): Promise<string> {
+/** A string that is not empty, or undefined. */
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+
+/**
+ * The engine answers `{ errors: [{ message }] }`, and a validation error also names its field in
+ * `errors[0].data.errors[0]` (`{ message, path }`); one of our endpoints answers `{ message }`.
+ */
+async function serverErrorOf(response: Response): Promise<{ field?: PanelFieldError; message: string }> {
   try {
     const body: unknown = await response.json()
     if (typeof body === 'object' && body !== null) {
       const { errors, message } = body as { errors?: unknown; message?: unknown }
-      const first: unknown = Array.isArray(errors) ? errors[0] : undefined
-      const nested = typeof first === 'object' && first !== null ? (first as { message?: unknown }).message : undefined
-      if (typeof nested === 'string' && nested !== '') return nested
-      if (typeof message === 'string' && message !== '') return message
+      const first = (Array.isArray(errors) ? errors[0] : undefined) as { data?: { errors?: unknown }; message?: unknown } | undefined
+      const fieldErrors = first?.data?.errors
+      const named = (Array.isArray(fieldErrors) ? fieldErrors[0] : undefined) as { message?: unknown; path?: unknown } | undefined
+      const fieldMessage = textOf(named?.message)
+      const path = textOf(named?.path)
+      const field = fieldMessage && path ? { message: fieldMessage, path } : undefined
+      const summary = textOf(first?.message) ?? textOf(message)
+      if (summary) return field ? { field, message: summary } : { message: summary }
     }
   } catch {
     // Not JSON: the generic message below.
   }
-  return GENERIC_ERROR
+  return { message: GENERIC_ERROR }
 }
 
-/** The panel's writes, over the engine's REST routes with the signed-in user's cookies. */
-export function createRestActions(
-  fetchImpl: typeof fetch = (...args) => fetch(...args),
-  base = '/api',
-): { contacts: ContactActions; team: TeamActions } {
-  async function call(method: string, path: string, body?: unknown): Promise<unknown> {
+/** One request to the engine's REST routes with the signed-in user's cookies; a refusal throws a `PanelActionError`. */
+function restCaller(fetchImpl: typeof fetch, base: string) {
+  return async function call(method: string, path: string, body?: unknown): Promise<unknown> {
     const response = await fetchImpl(`${base}${path}`, {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       method,
     })
-    if (!response.ok) throw new PanelActionError(await serverMessageOf(response), response.status)
+    if (!response.ok) {
+      const { field, message } = await serverErrorOf(response)
+      throw new PanelActionError(message, response.status, field)
+    }
     return response.json().catch(() => undefined)
   }
+}
+
+const defaultFetch: typeof fetch = (...args) => fetch(...args)
+
+/** The panel's writes, over the engine's REST routes with the signed-in user's cookies. */
+export function createRestActions(fetchImpl: typeof fetch = defaultFetch, base = '/api'): { contacts: ContactActions; team: TeamActions } {
+  const call = restCaller(fetchImpl, base)
 
   const patchContact = async (id: number, data: Record<string, unknown>): Promise<void> => {
     await call('PATCH', `/contacts/${id}`, data)
@@ -117,6 +148,37 @@ export function createRestActions(
       setRole: async (id, role) => {
         await call('PATCH', `/users/${id}`, { role })
       },
+    },
+  }
+}
+
+/** A year, in seconds: how long the engine's own language switch keeps its cookie. */
+const LANGUAGE_COOKIE_AGE = 60 * 60 * 24 * 365
+
+/**
+ * The own account's writes for user `id`, over the engine's REST routes. The profile and the password go to the user's
+ * own document, which the users access lets owners and members update (never the role: it is not sent). The language is
+ * the cookie the engine reads the panel language from (`languageCookie`, `<cookiePrefix>-lng`), written as its own switch
+ * writes it: per browser, for the whole site. Signing out everywhere is the engine's sign-out with every session.
+ */
+export function createAccountActions(
+  { id, languageCookie }: { id: number; languageCookie: string },
+  fetchImpl: typeof fetch = defaultFetch,
+  base = '/api',
+): AccountActions {
+  const call = restCaller(fetchImpl, base)
+  return {
+    changePassword: async (next) => {
+      await call('PATCH', `/users/${id}`, { password: next })
+    },
+    saveProfile: async ({ email, name }) => {
+      await call('PATCH', `/users/${id}`, { email, name })
+    },
+    setLanguage: async (locale) => {
+      document.cookie = `${languageCookie}=${locale}; path=/; max-age=${LANGUAGE_COOKIE_AGE}`
+    },
+    signOutEverywhere: async () => {
+      await call('POST', '/users/logout?allSessions=true')
     },
   }
 }

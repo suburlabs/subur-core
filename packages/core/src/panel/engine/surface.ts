@@ -92,6 +92,24 @@ export const ENGINE_SURFACE: {
       test: 'packages/core/tests/int/panelNotify.int.spec.tsx',
     },
     {
+      name: 'language-cookie',
+      description:
+        "The engine takes the panel language from the `<cookiePrefix>-lng` cookie before the browser's, and its own language switch writes that cookie for the whole site and a year (it stores no language on the user); the own account screen writes the same cookie and reloads.",
+      test: SURFACE_TEST,
+    },
+    {
+      name: 'own-account-writes',
+      description:
+        "An owner or a member updates their own user by `PATCH /users/:id`: `name`, `email` (trimmed, lower case, unique, no verification) and `password` (only the new one, hashed and validated by the engine; the response never carries it). A refused field arrives as `errors[0].data.errors[0]` with its `path`. The JWT strategy re-reads the user by id, so a new email keeps the session.",
+      test: 'packages/core/tests/int/panelAccount.int.spec.ts',
+    },
+    {
+      name: 'logout-sessions',
+      description:
+        "`POST /users/logout?allSessions=true` empties the user's sessions, and the JWT strategy refuses a token whose session is gone, so every session of the account ends. The sign-out runs no `beforeOperation` but runs `afterLogout` first, where the demo refuses it; over GraphQL `allSessions` is an argument the hook cannot see.",
+      test: 'packages/core/tests/int/panelAccount.int.spec.ts',
+    },
+    {
       name: 'help-labels',
       description: "The labels of the engine's screens that the help guides quote, in the engine's own translations.",
       test: 'packages/core/tests/int/panelHelp.int.spec.ts',
@@ -108,6 +126,9 @@ export const ENGINE_SURFACE: {
     'admin.components.views.contacts.path',
     // The panel's home replaces the engine's dashboard view.
     'admin.components.views.dashboard.Component',
+    // «El meu compte» at `/admin/me`, for owners and members.
+    'admin.components.views.me.Component',
+    'admin.components.views.me.path',
     // Help: the list matches only its exact path; the guides take the slug as a dynamic segment.
     'admin.components.views.help.Component',
     'admin.components.views.help.exact',
@@ -124,6 +145,10 @@ export const ENGINE_SURFACE: {
     // The sidebar's sign-out link: the admin route plus the engine's logout route.
     'routes.admin',
     'admin.routes.logout',
+    // Where signing out everywhere leads from the own account screen.
+    'admin.routes.login',
+    // The panel language cookie is named after it (`<cookiePrefix>-lng`).
+    'cookiePrefix',
   ],
   cssSelectors: [
     // panel-engine.css: the enabled primary button takes the brand colours; the disabled one keeps the engine's rule.

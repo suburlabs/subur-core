@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createLocalReq, getPayload, initTransaction, killTransaction, type Payload } from 'payload'
+import { createLocalReq, getPayload, getRequestLanguage, initTransaction, killTransaction, type Payload } from 'payload'
 import ts from 'typescript'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -256,6 +256,27 @@ describe('engine behaviours the panel relies on', () => {
     expect(engineFile('@payloadcms/next', 'dist/layouts/Root/index.js', '@payloadcms/next/css')).toMatch(/_jsxs\("html", \{\s*"data-theme": theme/)
     expect(engineFile('@payloadcms/ui', 'dist/providers/Theme/index.js')).toMatch(/document\.documentElement\.setAttribute\(["']data-theme["']/)
     expect(engineScss).toMatch(/html\[data-theme=dark\]/)
+  })
+
+  it('language-cookie: the engine takes the panel language from `<cookiePrefix>-lng` first, and its own switch writes it for the whole site and a year', async () => {
+    const built = await buildSuburConfig(siteConfig, { baseDir })
+    const cookieName = `${built.cookiePrefix}-lng`
+    const headers = new Headers({ 'Accept-Language': 'en' })
+    expect(getRequestLanguage({ config: built, cookies: new Map([[cookieName, 'es']]), headers })).toBe('es')
+    expect(getRequestLanguage({ config: built, cookies: new Map(), headers })).toBe('en')
+    // A language the site does not offer is ignored.
+    expect(getRequestLanguage({ config: built, cookies: new Map([[cookieName, 'fr']]), headers })).toBe('en')
+    const root = engineFile('@payloadcms/next', 'dist/layouts/Root/index.js', '@payloadcms/next/css')
+    expect(root).toMatch(/name: `\$\{config\.cookiePrefix \|\| 'payload'\}-lng`,\s*maxAge: 60 \* 60 \* 24 \* 365,\s*path: '\/'/)
+  })
+
+  it('logout-sessions: the sign-out runs no `beforeOperation` and its `afterLogout` hooks before it removes any session; REST asks for every session with `?allSessions=true`', () => {
+    const logout = engineFile('payload', 'dist/auth/operations/logout.js')
+    expect(logout).not.toContain('beforeOperation')
+    expect(logout.indexOf('afterLogout')).toBeGreaterThan(-1)
+    expect(logout.indexOf('afterLogout')).toBeLessThan(logout.indexOf('if (allSessions)'))
+    expect(logout).toMatch(/userWithSessions\.sessions = \[\]/)
+    expect(engineFile('payload', 'dist/auth/endpoints/logout.js')).toMatch(/allSessions: searchParams\.get\('allSessions'\) === 'true'/)
   })
 
   it('breakpoints: the nav drawer uses the engine’s phone and laptop breakpoints', () => {

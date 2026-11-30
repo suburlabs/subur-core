@@ -56,6 +56,10 @@ test.describe('Subur branding', () => {
     await login({ page, user: clientUser })
     await page.goto('/admin/account')
     expect(await page.locator('body').innerText()).not.toMatch(/payload/i)
+    // The own account screen the sidebar leads owners and members to.
+    await page.goto('/admin/me')
+    await expect(page.getByTestId('account-screen')).toBeVisible()
+    expect(await page.locator('body').innerText()).not.toMatch(/payload/i)
   })
 
   test('public pages never mention the engine', async ({ page }) => {

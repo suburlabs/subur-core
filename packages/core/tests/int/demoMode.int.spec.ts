@@ -346,6 +346,26 @@ describe('demo mode: content, globals and the team', () => {
     expect(((await read.json()) as { value?: unknown }).value).toEqual({ theme: 'dark' })
     expect((await api('/users/logout', { headers: session, method: 'POST' })).status).toBe(200)
   })
+
+  it('refuses signing out everywhere, over REST and GraphQL: the shared account’s other sessions stay open', async () => {
+    const signIn = async (): Promise<Record<string, string>> => {
+      const { token } = (await (await api('/users/login', { body: { email: owner.email, password: PASSWORD }, method: 'POST' })).json()) as { token: string }
+      return { Authorization: `JWT ${token}` }
+    }
+    const signedIn = async (headers: Record<string, string>) => ((await (await api('/users/me', { headers })).json()) as { user: unknown }).user !== null
+    const here = await signIn()
+    const elsewhere = await signIn()
+
+    await expectBlocked(await api('/users/logout?allSessions=true', { headers: here, method: 'POST' }), 'sign out everywhere')
+    expectGraphQLBlocked(await graphql('mutation { logoutUser(allSessions: true) }', owner), 'sign out everywhere over GraphQL')
+    expect(await signedIn(here)).toBe(true)
+    expect(await signedIn(elsewhere)).toBe(true)
+
+    // Signing out of one's own session is not that: it ends that session only.
+    expect((await api('/users/logout', { headers: here, method: 'POST' })).status).toBe(200)
+    expect(await signedIn(here)).toBe(false)
+    expect(await signedIn(elsewhere)).toBe(true)
+  }, GRAPHQL_TIMEOUT)
 })
 
 describe('demo mode: the public form', () => {
@@ -495,6 +515,8 @@ describe('demo mode: the built config', () => {
       expect(entityOf(config, slug).hooks?.beforeOperation?.[0]?.name, slug).toMatch(/^demo(Global)?Guard$/)
     }
     expect(entityOf(config, 'form-submissions').hooks?.afterChange?.at(-1)?.name).toBe('demoDiscardSubmission')
+    // The engine's sign-out runs no `beforeOperation`: signing out everywhere is refused in its `afterLogout`, first.
+    expect((entityOf(config, 'users').hooks as { afterLogout?: { name: string }[] } | undefined)?.afterLogout?.[0]?.name).toBe('demoLogoutGuard')
     expect(endpointOf(config, 'contacts', '/:id/notes')?.handler.name).toBe('demoGuardedHandler')
     expect(endpointOf(config, 'users', '/invite')?.handler.name).toBe('demoGuardedHandler')
     expect(endpointOf(config, 'users', '/:id/invite')?.handler.name).toBe('demoGuardedHandler')
