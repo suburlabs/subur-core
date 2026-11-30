@@ -6,7 +6,6 @@ import { ca } from 'date-fns/locale'
 import { InboxIcon } from 'lucide-react'
 import { type JSX, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, Funnel, FunnelChart, LabelList, Pie, PieChart, XAxis } from 'recharts'
-import { toast } from 'sonner'
 
 import { EventCalendar } from '../reui/event-calendar/event-calendar.js'
 import { EventCalendarContent } from '../reui/event-calendar/event-calendar-content.js'
@@ -22,6 +21,7 @@ import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } f
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
 import { Progress } from '../ui/progress.js'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table.js'
+import { useNotify } from './notify.js'
 
 /** One row per badge tone: ReUI's light variants read their own tokens (`--success`, `--warning`, `--info`). */
 const ROWS = [
@@ -110,6 +110,7 @@ function Section({ children, description, title }: { children: React.ReactNode; 
 
 export function PreviewScreen(): JSX.Element {
   const [board, setBoard] = useState(BOARD)
+  const notify = useNotify()
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-8" data-testid="preview-screen">
       <header className="flex flex-col gap-1">
@@ -251,7 +252,7 @@ export function PreviewScreen(): JSX.Element {
             </Empty>
             <Button
               data-testid="preview-toast"
-              onClick={() => toast('Contacte arxivat', { action: { label: 'Desfés', onClick: () => toast('Arxivat desfet') } })}
+              onClick={() => notify.success('Contacte arxivat', { action: { label: 'Desfés', onClick: () => notify.success('Arxivat desfet') } })}
               variant="outline"
             >
               Arxiva un contacte

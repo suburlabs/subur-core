@@ -85,6 +85,12 @@ export const ENGINE_SURFACE: {
       test: 'packages/core/tests/int/panelData.int.spec.ts',
     },
     {
+      name: 'engine-toast',
+      description:
+        "A toast raised through the engine's toast function (`toast` from its UI package) shows in the container the engine mounts on every admin page, with its action; our screens raise theirs that way (`useNotify`).",
+      test: 'packages/core/tests/int/panelNotify.int.spec.tsx',
+    },
+    {
       name: 'help-labels',
       description: "The labels of the engine's screens that the help guides quote, in the engine's own translations.",
       test: 'packages/core/tests/int/panelHelp.int.spec.ts',
@@ -155,5 +161,7 @@ export const ENGINE_SURFACE: {
     { from: '@payloadcms/next/templates', name: 'DefaultTemplate' },
     { from: '@payloadcms/ui', name: 'useNav' },
     { from: '@payloadcms/ui', name: 'useTheme' },
+    // shell/PanelNotifier.tsx: our screens' toasts, through the engine's own container.
+    { from: '@payloadcms/ui', name: 'toast' },
   ],
 }

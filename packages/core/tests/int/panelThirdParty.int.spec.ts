@@ -1,7 +1,9 @@
 // core/packages/core/tests/int/panelThirdParty.int.spec.ts — the panel's stock third-party components: imports, reach and licence notices
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Fragment, createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -13,9 +15,9 @@ const specifiers = (file: string) =>
 
 const REUI = at('src/panel/reui')
 /** The stock shadcn files this set of components brought into `src/panel/ui` (the older ones are covered by panelCss). */
-const NEW_UI = ['chart', 'popover', 'scroll-area', 'calendar', 'table', 'progress', 'sonner'].map((name) => at('src/panel/ui', `${name}.tsx`))
+const NEW_UI = ['chart', 'popover', 'scroll-area', 'calendar', 'table', 'progress'].map((name) => at('src/panel/ui', `${name}.tsx`))
 /** The packages only the panel's third-party components may use. */
-const PANEL_ONLY = /^(?:recharts|@dnd-kit\/|date-fns|@date-fns\/|react-day-picker|sonner)(?:\/|$)/
+const PANEL_ONLY = /^(?:recharts|@dnd-kit\/|date-fns|@date-fns\/|react-day-picker)(?:\/|$)/
 
 describe('panel third-party components', () => {
   it('third-party sources keep only relative imports', () => {
@@ -44,6 +46,36 @@ describe('panel third-party components', () => {
     expect(offenders).toEqual([])
     // The check above matches real specifiers: a panel file that uses one of these packages is found by the same scan.
     expect(specifiers(at('src/panel/ui/chart.tsx')).some((spec) => PANEL_ONLY.test(spec))).toBe(true)
+  })
+
+  it('there is one toast system, the engine\'s: nothing under src imports the toast library itself', () => {
+    expect(existsSync(at('src/panel/ui/sonner.tsx'))).toBe(false)
+    const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8')) as { dependencies: Record<string, string> }
+    expect(pkg.dependencies).not.toHaveProperty('sonner')
+    const offenders = walk(at('src'))
+      .filter((file) => /\.(ts|tsx)$/.test(file))
+      .flatMap((file) => specifiers(file).filter((spec) => /^sonner(?:\/|$)/.test(spec)).map((spec) => `${path.relative(PKG, file)}: ${spec}`))
+    expect(offenders).toEqual([])
+  })
+
+  it('the chart library resolves a react-is that recognises a fragment of the installed React', () => {
+    // recharts reads its children with react-is (`isFragment`); a react-is older than React 19 does not know React 19's
+    // element type and silently drops the children of a fragment. Resolved from recharts' own location, as recharts sees it.
+    const fromCore = createRequire(at('package.json'))
+    const fromRecharts = createRequire(fromCore.resolve('recharts'))
+    const reactIs = fromRecharts('react-is') as { isFragment: (value: unknown) => boolean }
+    const react = fromCore('react') as typeof import('react')
+    expect(reactIs.isFragment(react.createElement(react.Fragment))).toBe(true)
+    // And the React the tests render with is that same one.
+    expect(reactIs.isFragment(createElement(Fragment))).toBe(true)
+    expect((fromRecharts('react-is/package.json') as { version: string }).version).toBe((fromCore('react/package.json') as { version: string }).version)
+  })
+
+  it('every runtime dependency these components brought is pinned to an exact version', () => {
+    const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8')) as { dependencies: Record<string, string> }
+    for (const name of ['@date-fns/tz', '@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities', 'date-fns', 'react-day-picker', 'react-is', 'recharts']) {
+      expect(pkg.dependencies[name], name).toMatch(/^\d+\.\d+\.\d+$/)
+    }
   })
 
   it('the temporary preview view is registered only with SUBUR_PANEL_PREVIEW=1', async () => {

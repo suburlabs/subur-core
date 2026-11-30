@@ -12,6 +12,6 @@ const count = (dir: string, ext: RegExp) => walk(path.join(PKG, dir)).filter((f)
 describe('\'use client\' (spec §3.1)', () => {
   it('cada mòdul de client de src el conserva a dist', () => {
     expect(count('dist', /\.js$/)).toBe(count('src', /\.(ts|tsx)$/))
-    expect(count('src', /\.(ts|tsx)$/)).toBe(73)
+    expect(count('src', /\.(ts|tsx)$/)).toBe(74)
   })
 })
