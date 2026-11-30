@@ -19,6 +19,9 @@ const CHANNEL_KEYS: Record<ContactChannel, PanelKey> = {
   whatsapp: 'contactChannelWhatsapp',
 }
 
+/** A channel's name in the panel's language. */
+export const channelLabel = (channel: ContactChannel, strings: PanelStrings): string => strings[CHANNEL_KEYS[channel]]
+
 const CLOSED: readonly ContactStatus[] = ['won', 'lost']
 
 /** «3 days»: the largest whole unit, in minutes, hours or days. */
@@ -34,7 +37,7 @@ export function contactFormatOf(locale: PanelLocale, now: string, strings: Panel
   const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: PANEL_TIMEZONE })
   const dateTime = new Intl.DateTimeFormat(locale, { day: 'numeric', hour: '2-digit', minute: '2-digit', month: 'short', timeZone: PANEL_TIMEZONE })
   return {
-    channel: (channel) => strings[CHANNEL_KEYS[channel]],
+    channel: (channel) => channelLabel(channel, strings),
     date: (iso) => date.format(new Date(iso)),
     dateTime: (iso) => dateTime.format(new Date(iso)),
     waiting: (row) =>
@@ -44,11 +47,18 @@ export function contactFormatOf(locale: PanelLocale, now: string, strings: Panel
   }
 }
 
-export type AgendaState = { id: number | null; page: number; query: string; tab: ContactsTab }
+/** The agenda's views. The list is the default; `tab` stays the list's status filter in every view. */
+export type AgendaView = 'summary' | 'list' | 'board' | 'calendar'
+export const AGENDA_VIEWS: readonly AgendaView[] = ['summary', 'list', 'board', 'calendar']
 
-/** The agenda's address: `?tab=todo&q=…&page=2&id=12`, leaving out what is at its default. */
+/** `month`: the calendar's month, `YYYY-MM`; null for the current one. */
+export type AgendaState = { id: number | null; month: string | null; page: number; query: string; tab: ContactsTab; view: AgendaView }
+
+/** The agenda's address: `?tab=todo&view=summary&month=2026-12&q=…&page=2&id=12`, leaving out what is at its default. */
 export function agendaHref(pathname: string, state: AgendaState): string {
   const params = new URLSearchParams({ tab: state.tab })
+  if (state.view !== 'list') params.set('view', state.view)
+  if (state.month !== null) params.set('month', state.month)
   if (state.query !== '') params.set('q', state.query)
   if (state.page > 1) params.set('page', String(state.page))
   if (state.id !== null) params.set('id', String(state.id))

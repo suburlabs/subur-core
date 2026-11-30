@@ -26,7 +26,8 @@ export type HomeScreenProps = {
 const AGENDA = '/admin/contacts'
 
 /** The address of one contact in the agenda: opened under the tab that lists it. */
-const contactHref = (row: ContactRow) => agendaHref(AGENDA, { id: row.id, page: 1, query: '', tab: TAB_OF_STATUS[row.status] })
+const contactHref = (row: ContactRow) =>
+  agendaHref(AGENDA, { id: row.id, month: null, page: 1, query: '', tab: TAB_OF_STATUS[row.status], view: 'list' })
 
 /**
  * The panel's home: the greeting, what to answer today, the contact figures and the pages edited recently. Read-only and
@@ -59,7 +60,7 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
         </CardContent>
         <CardFooter>
           <Button asChild size="sm" variant="outline">
-            <Link href={agendaHref(AGENDA, { id: null, page: 1, query: '', tab: 'todo' })}>
+            <Link href={agendaHref(AGENDA, { id: null, month: null, page: 1, query: '', tab: 'todo', view: 'list' })}>
               {strings.homeOpenAgenda}
               <ArrowRightIcon data-icon="inline-end" />
             </Link>

@@ -99,6 +99,27 @@ describe('panel third-party components', () => {
     expect(await viewsWith(undefined)).toHaveProperty('contacts')
   })
 
+  it("no screen uses ReUI's solid state badges or its focus and invert outlines", () => {
+    // With the stock code these cannot reach 4.5:1 in the dark theme (white text on a colour that is also a text colour);
+    // the screens use the `-light` variants or StatusPill instead.
+    const FORBIDDEN = 'success|warning|info|destructive|focus-outline|invert-outline'
+    /** `<Badge … variant="success">`, with any quoting, in any screen. */
+    const inBadge = new RegExp(`<Badge\\b[^>]*?\\bvariant=\\{?\\s*["'\`](?:${FORBIDDEN})["'\`]`, 's')
+    /** Any of these names as a string in a screen that imports ReUI's badge (a variant chosen through a map). */
+    const asString = new RegExp(`["'\`](?:${FORBIDDEN})["'\`]`)
+    const screens = walk(at('src/panel/screens')).filter((file) => file.endsWith('.tsx'))
+    expect(screens.length).toBeGreaterThan(10)
+    const offenders = screens.filter((file) => {
+      const source = readFileSync(file, 'utf8')
+      return inBadge.test(source) || (specifiers(file).some((spec) => spec.endsWith('reui/badge.js')) && asString.test(source))
+    })
+    expect(offenders.map((file) => path.relative(PKG, file))).toEqual([])
+    // The scan finds what it looks for.
+    expect(inBadge.test('<Badge className="x"\n  variant="success">')).toBe(true)
+    expect(inBadge.test('<Badge variant="success-light">')).toBe(false)
+    expect(asString.test("{ up: 'focus-outline' }")).toBe(true)
+  })
+
   it('the published package carries the third-party notices', () => {
     const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8')) as { files: string[] }
     expect(pkg.files).toContain('THIRD_PARTY_NOTICES.md')
