@@ -90,6 +90,8 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
           service: { Component: '@suburlabs/core/admin#ServiceView', path: '/service' },
           site: { Component: '@suburlabs/core/admin#SiteView', path: '/site' },
           team: { Component: '@suburlabs/core/admin#TeamView', path: '/team' },
+          // TEMPORARY (dashboard visual pass): the third-party components preview, only when asked for.
+          ...(process.env.SUBUR_PANEL_PREVIEW === '1' ? { preview: { Component: '@suburlabs/core/admin#PreviewView', path: '/preview' } } : {}),
         },
       },
       importMap: { baseDir, importMapFile: path.resolve(baseDir, 'app/(subur)/admin/importMap.js') },

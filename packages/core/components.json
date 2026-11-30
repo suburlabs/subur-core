@@ -17,5 +17,8 @@
     "utils": "src/utilities/ui",
     "lib": "src/utilities",
     "hooks": "src/panel/hooks"
+  },
+  "registries": {
+    "@reui": "https://reui.io/r/radix-nova/{name}.json"
   }
 }

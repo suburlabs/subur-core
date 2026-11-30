@@ -1,0 +1,85 @@
+// core/packages/core/tests/int/panelThirdParty.int.spec.ts — the panel's stock third-party components: imports, reach and licence notices
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const at = (...parts: string[]) => path.join(PKG, ...parts)
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((entry) => (statSync(path.join(dir, entry)).isDirectory() ? walk(path.join(dir, entry)) : [path.join(dir, entry)]))
+/** Every module specifier of a source file: static imports and re-exports, side-effect imports and dynamic imports. */
+const specifiers = (file: string) =>
+  [...readFileSync(file, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]!)
+
+const REUI = at('src/panel/reui')
+/** The stock shadcn files this set of components brought into `src/panel/ui` (the older ones are covered by panelCss). */
+const NEW_UI = ['chart', 'popover', 'scroll-area', 'calendar', 'table', 'progress', 'sonner'].map((name) => at('src/panel/ui', `${name}.tsx`))
+/** The packages only the panel's third-party components may use. */
+const PANEL_ONLY = /^(?:recharts|@dnd-kit\/|date-fns|@date-fns\/|react-day-picker|sonner)(?:\/|$)/
+
+describe('panel third-party components', () => {
+  it('third-party sources keep only relative imports', () => {
+    for (const name of ['kanban', 'icon-stack', 'timeline', 'icon-tile', 'frame', 'badge']) expect(existsSync(path.join(REUI, `${name}.tsx`)), name).toBe(true)
+    expect(readdirSync(path.join(REUI, 'event-calendar')).filter((f) => f.endsWith('.tsx'))).toHaveLength(13)
+    const files = [...walk(REUI), ...NEW_UI]
+    for (const file of NEW_UI) expect(existsSync(file), path.relative(PKG, file)).toBe(true)
+    const offenders = files.flatMap((file) =>
+      specifiers(file)
+        // An alias (`@/…`, `src/…`) or a relative path without the `.js` the compiled ESM needs.
+        .filter((spec) => spec.startsWith('@/') || spec.startsWith('src/') || (spec.startsWith('.') && !spec.endsWith('.js')))
+        .map((spec) => `${path.relative(PKG, file)}: ${spec}`),
+    )
+    expect(files.length).toBeGreaterThan(20)
+    expect(offenders).toEqual([])
+  })
+
+  it('nothing outside the panel imports the new sources or their packages', () => {
+    const outside = walk(at('src')).filter((file) => /\.(ts|tsx)$/.test(file) && !file.startsWith(at('src/panel') + path.sep))
+    expect(outside.length).toBeGreaterThan(50)
+    const offenders = outside.flatMap((file) =>
+      specifiers(file)
+        .filter((spec) => PANEL_ONLY.test(spec) || /(?:^|\/)panel\/reui(?:\/|$)/.test(spec))
+        .map((spec) => `${path.relative(PKG, file)}: ${spec}`),
+    )
+    expect(offenders).toEqual([])
+    // The check above matches real specifiers: a panel file that uses one of these packages is found by the same scan.
+    expect(specifiers(at('src/panel/ui/chart.tsx')).some((spec) => PANEL_ONLY.test(spec))).toBe(true)
+  })
+
+  it('the temporary preview view is registered only with SUBUR_PANEL_PREVIEW=1', async () => {
+    const { buildSuburConfig } = await import('../../src/config/index.js')
+    const { siteConfig } = await import('../fixtures/app/src/site/site.config.js')
+    const baseDir = at('tests/fixtures/app/src')
+    const viewsWith = async (value: string | undefined) => {
+      const before = process.env.SUBUR_PANEL_PREVIEW
+      if (value === undefined) delete process.env.SUBUR_PANEL_PREVIEW
+      else process.env.SUBUR_PANEL_PREVIEW = value
+      try {
+        return (await buildSuburConfig(siteConfig, { baseDir })).admin.components?.views ?? {}
+      } finally {
+        if (before === undefined) delete process.env.SUBUR_PANEL_PREVIEW
+        else process.env.SUBUR_PANEL_PREVIEW = before
+      }
+    }
+    expect((await viewsWith('1')).preview).toEqual({ Component: '@suburlabs/core/admin#PreviewView', path: '/preview' })
+    expect(await viewsWith(undefined)).not.toHaveProperty('preview')
+    expect(await viewsWith('0')).not.toHaveProperty('preview')
+    expect(await viewsWith(undefined)).toHaveProperty('contacts')
+  })
+
+  it('the published package carries the third-party notices', () => {
+    const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8')) as { files: string[] }
+    expect(pkg.files).toContain('THIRD_PARTY_NOTICES.md')
+    const notices = readFileSync(at('THIRD_PARTY_NOTICES.md'), 'utf8')
+    expect(notices).toMatch(/ReUI/)
+    expect(notices).toContain('Copyright (c) 2025 Keenthemes Inc')
+    expect(notices).toMatch(/shadcn\/ui/)
+    expect(notices).toContain('Copyright (c) 2023 shadcn')
+    // The full MIT text, once per component set it covers.
+    const grants = notices.split('Permission is hereby granted, free of charge, to any person obtaining a copy').length - 1
+    const warranties = notices.split('THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND').length - 1
+    expect(grants).toBeGreaterThanOrEqual(2)
+    expect(warranties).toBe(grants)
+    expect(notices.match(/MIT License/g)?.length ?? 0).toBeGreaterThanOrEqual(2)
+  })
+})

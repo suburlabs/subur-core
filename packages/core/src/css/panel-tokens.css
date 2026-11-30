@@ -39,6 +39,19 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--panel-brand);
 
+  /* Chart colours. `--chart-*` are categorical series; `--chart-stage-*` are the funnel's ordered scale, light to dark,
+     with closed items in a neutral grey. */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-stage-1: oklch(0.82 0.075 269);
+  --chart-stage-2: oklch(0.7 0.12 269);
+  --chart-stage-3: oklch(0.57 0.16 269);
+  --chart-stage-4: oklch(0.42 0.16 269);
+  --chart-stage-closed: oklch(0.82 0.012 257);
+
   --panel-font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --panel-font-serif: 'Instrument Serif', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
   --panel-font-wordmark: 'Young Serif', ui-serif, Georgia, Cambria, 'Times New Roman', serif;
@@ -63,4 +76,15 @@
   --panel-ok: oklch(0.82 0.1 165);
   --panel-ok-soft: oklch(0.32 0.045 165);
   --destructive: oklch(0.704 0.191 22.216);
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  /* On a dark ground the scale runs the other way: the later stages are the lighter ones. */
+  --chart-stage-1: oklch(0.44 0.1 269);
+  --chart-stage-2: oklch(0.56 0.13 269);
+  --chart-stage-3: oklch(0.69 0.13 269);
+  --chart-stage-4: oklch(0.83 0.1 271);
+  --chart-stage-closed: oklch(0.46 0.02 257);
 }
