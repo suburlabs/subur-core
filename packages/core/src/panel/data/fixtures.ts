@@ -128,6 +128,8 @@ const dailyVisitors = [52, 61, 48, 70, 66, 41, 38, 55, 63, 59, 72, 68, 44, 40, 5
 export const webOk: Extract<WebFigures, { state: 'ok' }> = {
   bounceRate: { current: 41.5, previous: 44.2 },
   daily: dailyVisitors.map((visitors, i) => ({ day: new Date(Date.UTC(2025, 11, 19 + i)).toISOString().slice(0, 10), visitors })),
+  // The series ends on 15 January, the day the screen tests run on.
+  lastDayInProgress: true,
   pageviews: { current: 3120, previous: 2860 },
   periodDays: 28,
   sample: false,

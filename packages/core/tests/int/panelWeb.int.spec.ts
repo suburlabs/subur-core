@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { getWebFigures } from '../../src/panel/data/web.js'
+import { getWebFigures, withDayInProgress } from '../../src/panel/data/web.js'
 import { sampleWebFigures } from '../../src/panel/data/webSample.js'
 import { PANEL_TIMEZONE, todayIn } from '../../src/panel/data/today.js'
 import type { PanelContext } from '../../src/panel/views/context.js'
@@ -25,13 +25,33 @@ describe('web figures', () => {
 
   it('the demo gets the sample, marked as such', async () => {
     const web = await getWebFigures(ctxOf(true, at10))
-    expect(web).toEqual(sampleWebFigures(at10))
+    expect(web).toEqual({ ...sampleWebFigures(at10), lastDayInProgress: true })
     if (web.state !== 'ok') throw new Error('expected the sample')
     expect(web.sample).toBe(true)
     expect(web.periodDays).toBe(28)
     expect(web.daily).toHaveLength(28)
     expect(web.daily.at(-1)?.day).toBe(todayIn(PANEL_TIMEZONE, at10))
     expect(web.daily[0]?.day).toBe('2026-05-14')
+  })
+})
+
+describe('the day in progress', () => {
+  const series = (lastDay: string) => ({ ...sampleWebFigures(at10), daily: [{ day: '2026-06-09', visitors: 3 }, { day: lastDay, visitors: 5 }] })
+
+  it('is the last day of the series only when that day is today in Madrid', () => {
+    expect(withDayInProgress(series('2026-06-10'), at10).lastDayInProgress).toBe(true)
+    // A source that answers up to yesterday: nothing is in progress.
+    expect(withDayInProgress(series('2026-06-09'), at10).lastDayInProgress).toBe(false)
+  })
+
+  it('follows the Madrid day, not the UTC one', () => {
+    const lateUtc = new Date('2026-06-10T23:30:00Z') // 01:30 on the 11th in Madrid
+    expect(withDayInProgress(series('2026-06-10'), lateUtc).lastDayInProgress).toBe(false)
+    expect(withDayInProgress(series('2026-06-11'), lateUtc).lastDayInProgress).toBe(true)
+  })
+
+  it('is never set on an empty series', () => {
+    expect(withDayInProgress({ ...series('2026-06-10'), daily: [] }, at10).lastDayInProgress).toBe(false)
   })
 })
 

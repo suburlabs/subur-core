@@ -1,5 +1,3 @@
-'use client'
-
 import { ArrowRightIcon, CalendarCheckIcon, FileTextIcon, type LucideIcon, UsersIcon } from 'lucide-react'
 import Link from 'next/link'
 import type { JSX, ReactNode } from 'react'
@@ -15,7 +13,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator
 import { cn } from '../../utilities/ui.js'
 import { ActivityList } from './ActivityList.js'
 import { BlockTitle } from './BlockTitle.js'
-import { ChartSlot, StatusRing } from './charts/lazy.js'
+import { StatusRingChart } from './charts/lazy.js'
 import { agendaHref, type AgendaState, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
 import { numberText } from './figureFormat.js'
 import { GridCell } from './GridCell.js'
@@ -31,6 +29,15 @@ export type HomeScreenProps = {
   strings: PanelStrings
 }
 
+/**
+ * From 1024 px, the most rows «Per fer avui» draws beside the chart (compact rows: name and status, then the wait): as
+ * many whole rows as fit the chart card's height at 1440 px with the «i N més» line and the link (measured: two; a
+ * third makes the card taller than the chart). The rest are counted in that line.
+ */
+export const TODAY_BESIDE_CHART = 2
+/** From 1024 px, the most rows the wide «Per fer avui» draws (full rows, two columns), so it never outgrows its row. */
+export const TODAY_WIDE = 6
+
 /** The panel's routes, as the sidebar's registry writes them. */
 const AGENDA = '/admin/contacts'
 const PAGES = '/admin/collections/pages'
@@ -42,17 +49,42 @@ const contactHref = (row: ContactRow) => agendaHref(AGENDA, { ...AGENDA_START, i
 
 /**
  * The panel's home, the general summary of the website: the visits and the contacts received in the last 28 days, what
- * to answer today, the pages edited recently, the contacts by status and the latest activity. Without a source of
- * visits the rest stays as it is, in a layout of its own. A client module, as the agenda's views are: its charts load
- * lazily, and the activity names the statuses with the client's labels.
+ * to answer today, the pages edited recently, the contacts by status and the latest activity. Rendered on the server:
+ * only its leaves that need the browser (the visits block, the ring, the activity) are client components.
+ *
+ * With figures, the visits lead: nine columns over two rows, and the contacts, then today (compact), in the last three.
+ * Without, what is useful leads: today, wide, and beside it the contacts with the visits notice under them. The last row
+ * (pages, ring, activity) is the same in both, and the page reads in the order it is drawn.
  */
 export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX.Element {
   const format = contactFormatOf(locale, now, strings)
   const today = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: PANEL_TIMEZONE, weekday: 'long' }).format(new Date(now))
-  // With figures, the visits take nine columns over two rows, and the contacts, then today, the last three: today takes
-  // the chart's height and scrolls inside it. Without, the notice and the contacts make one row, today the next one at
-  // its own height. The last row is the same in both.
   const visits = data.web.state === 'ok'
+  const todo = data.contacts.todo
+
+  const contacts = (
+    <StatCard
+      aside={
+        todo > 0 ? (
+          <Badge asChild className="self-center tabular-nums hover:underline" size="lg" variant="warning-light">
+            <Link href={agendaHref(AGENDA, AGENDA_START)}>{fill(strings.homeContactsTodo, { count: numberText(todo, locale) })}</Link>
+          </Badge>
+        ) : (
+          <Badge className="self-center" size="lg" variant="outline">
+            {strings.homeContactsNoneTodo}
+          </Badge>
+        )
+      }
+      caption={fill(strings.homeContactsViaForm, { count: numberText(data.contacts.viaForm28d, locale) })}
+      icon={<UsersIcon />}
+      label={strings.homeFigureReceived}
+      testId="home-contacts"
+      tone="ok"
+      value={numberText(data.contacts.received28d, locale)}
+    />
+  )
+  const todayCard = <TodayCard format={format} layout={visits ? 'beside' : 'wide'} locale={locale} rows={data.today} strings={strings} />
+  const web = <WebFiguresBlock locale={locale} strings={strings} web={data.web} />
 
   return (
     <div className="@container flex flex-col gap-6 px-(--gutter-h) pt-2 pb-12 text-base text-foreground" data-testid="home-screen">
@@ -64,50 +96,21 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
       </header>
 
       <div className="grid grid-cols-1 gap-4 @min-[560px]:grid-cols-2 @min-[1024px]:grid-cols-12">
-        <WebFiguresBlock locale={locale} strings={strings} web={data.web} />
-
-        <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-3">
-          <StatCard
-            aside={
-              <Badge asChild className="self-center tabular-nums hover:underline" size="lg" variant="warning-light">
-                <Link href={agendaHref(AGENDA, AGENDA_START)}>{fill(strings.homeContactsTodo, { count: numberText(data.contacts.todo, locale) })}</Link>
-              </Badge>
-            }
-            caption={fill(strings.homeContactsViaForm, { count: numberText(data.contacts.viaForm28d, locale) })}
-            icon={<UsersIcon />}
-            label={strings.homeFigureReceived}
-            testId="home-contacts"
-            tone="ok"
-            value={numberText(data.contacts.received28d, locale)}
-          />
-        </GridCell>
-
-        <GridCell className={cn('@min-[560px]:col-span-2', visits ? '@min-[1024px]:col-span-3' : '@min-[1024px]:col-span-12')}>
-          <Card data-testid="home-today">
-            <CardHeader>
-              <div className="flex flex-wrap items-center gap-2">
-                <BlockTitle>{strings.homeTodayTitle}</BlockTitle>
-                {data.today.length > 0 && (
-                  <Badge className="tabular-nums" size="lg" variant="warning-light">
-                    {numberText(data.today.length, locale)}
-                  </Badge>
-                )}
-              </div>
-              <CardDescription>{strings.homeTodayLead}</CardDescription>
-            </CardHeader>
-            {/* Beside the chart, the list takes the card's height and scrolls inside it: a long day never stretches the chart. */}
-            <CardContent className={cn('px-2', visits && '@min-[1024px]:relative @min-[1024px]:min-h-40 @min-[1024px]:flex-1')}>
-              <div className={cn(visits && '@min-[1024px]:absolute @min-[1024px]:inset-0 @min-[1024px]:scroll-shade @min-[1024px]:overflow-y-auto')}>
-                {data.today.length === 0 ? (
-                  <BlockEmpty hint={strings.homeTodayNothingHint} icon={CalendarCheckIcon} title={strings.todayNothing} />
-                ) : (
-                  <ContactList detail={format.waiting} format={format} rows={data.today} strings={strings} />
-                )}
-              </div>
-            </CardContent>
-            <FooterLink href={agendaHref(AGENDA, AGENDA_START)}>{strings.homeOpenAgenda}</FooterLink>
-          </Card>
-        </GridCell>
+        {visits ? (
+          <>
+            {web}
+            <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-3">{contacts}</GridCell>
+            <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-3">{todayCard}</GridCell>
+          </>
+        ) : (
+          <>
+            <GridCell className="@min-[560px]:col-span-2 @min-[1024px]:col-span-9">{todayCard}</GridCell>
+            <div className="flex min-w-0 flex-col gap-4 @min-[560px]:col-span-2 @min-[1024px]:col-span-3">
+              {contacts}
+              {web}
+            </div>
+          </>
+        )}
 
         <GridCell className="@min-[1024px]:col-span-4">
           <Card data-testid="home-pages">
@@ -140,7 +143,7 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
                 />
               )}
             </CardContent>
-            <FooterLink href={PAGES}>{strings.homePagesAll}</FooterLink>
+            <CardLinkFooter href={PAGES} label={strings.homePagesAll} />
           </Card>
         </GridCell>
 
@@ -151,11 +154,9 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
               <CardDescription>{strings.homeRingLead}</CardDescription>
             </CardHeader>
             <CardContent>
-              <ChartSlot height="h-40">
-                <StatusRing counts={data.byStatus} strings={strings} />
-              </ChartSlot>
+              <StatusRingChart counts={data.byStatus} strings={strings} />
             </CardContent>
-            <FooterLink href={agendaHref(AGENDA, { ...AGENDA_START, view: 'summary' })}>{strings.homeRingLink}</FooterLink>
+            <CardLinkFooter href={agendaHref(AGENDA, { ...AGENDA_START, view: 'summary' })} label={strings.homeRingLink} />
           </Card>
         </GridCell>
 
@@ -172,7 +173,7 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
                 <p className="text-sm text-muted-foreground">{strings.summaryActivityEmpty}</p>
               )}
             </CardContent>
-            <FooterLink href={agendaHref(AGENDA, { ...AGENDA_START, view: 'board' })}>{strings.homeActivityLink}</FooterLink>
+            <CardLinkFooter href={agendaHref(AGENDA, { ...AGENDA_START, view: 'board' })} label={strings.homeActivityLink} />
           </Card>
         </GridCell>
       </div>
@@ -180,13 +181,91 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
   )
 }
 
-/** A card's way on, pinned to the card's bottom whatever its content. */
-function FooterLink({ children, href }: { children: ReactNode; href: string }): JSX.Element {
+/**
+ * «Per fer avui». Below 1024 px every row, in full. From 1024 px, `beside` (next to the chart) draws at most
+ * TODAY_BESIDE_CHART compact rows (the subject line goes), and `wide` at most TODAY_WIDE full rows in two columns; the
+ * rows past the cap are counted in one line above the footer link. Only whole rows: nothing scrolls inside the card.
+ */
+function TodayCard({
+  format,
+  layout,
+  locale,
+  rows,
+  strings,
+}: {
+  format: ContactFormat
+  layout: 'beside' | 'wide'
+  locale: PanelLocale
+  rows: ContactRow[]
+  strings: PanelStrings
+}): JSX.Element {
+  const cap = layout === 'beside' ? TODAY_BESIDE_CHART : TODAY_WIDE
+  const more = rows.length - cap
   return (
-    <CardFooter className="mt-auto">
+    <Card data-testid="home-today">
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <BlockTitle>{strings.homeTodayTitle}</BlockTitle>
+          {rows.length > 0 && (
+            <Badge className="tabular-nums" size="lg" variant="warning-light">
+              {numberText(rows.length, locale)}
+            </Badge>
+          )}
+        </div>
+        <CardDescription>{strings.homeTodayLead}</CardDescription>
+      </CardHeader>
+      <CardContent className="px-2">
+        {rows.length === 0 ? (
+          <BlockEmpty hint={strings.homeTodayNothingHint} icon={CalendarCheckIcon} title={strings.todayNothing} />
+        ) : (
+          <LinkList
+            columns={layout === 'wide' ? 2 : 1}
+            items={rows.map((row, index) => ({
+              content: (
+                <ItemContent className="min-w-0 gap-1.5">
+                  <ItemTitle className="w-full min-w-0">
+                    <span className="truncate">{row.name || strings.contactNoName}</span>
+                    <StatusPill status={row.status} strings={strings} />
+                  </ItemTitle>
+                  <ItemDescription
+                    className={cn('line-clamp-1', layout === 'beside' && '@min-[1024px]:hidden')}
+                    data-compact-hidden={layout === 'beside' || undefined}
+                  >
+                    {[row.subject, format.channel(row.channel)].filter(Boolean).join(' · ')}
+                  </ItemDescription>
+                  <ItemDescription className={cn(layout === 'beside' && '@min-[1024px]:text-xs')}>{format.waiting(row)}</ItemDescription>
+                </ItemContent>
+              ),
+              href: contactHref(row),
+              key: row.id,
+              pastCap: index >= cap,
+            }))}
+          />
+        )}
+      </CardContent>
+      <CardLinkFooter
+        href={agendaHref(AGENDA, AGENDA_START)}
+        label={strings.homeOpenAgenda}
+        note={
+          more > 0 ? (
+            <p className="hidden text-sm text-muted-foreground @min-[1024px]:block" data-testid="today-more">
+              {fill(strings.homeTodayMore, { count: numberText(more, locale) })}
+            </p>
+          ) : undefined
+        }
+      />
+    </Card>
+  )
+}
+
+/** A card's way on, pinned to the card's bottom whatever its content; `note` is one line above the link. */
+function CardLinkFooter({ href, label, note }: { href: string; label: string; note?: ReactNode }): JSX.Element {
+  return (
+    <CardFooter className="mt-auto flex-col items-start gap-3">
+      {note}
       <Button asChild size="sm" variant="outline">
         <Link href={href}>
-          {children}
+          {label}
           <ArrowRightIcon data-icon="inline-end" />
         </Link>
       </Button>
@@ -208,51 +287,28 @@ function BlockEmpty({ hint, icon: Icon, title }: { hint: string; icon: LucideIco
   )
 }
 
-/** A list whose every row is a link. */
-function LinkList({ items }: { items: { content: ReactNode; href: string; key: number }[] }): JSX.Element {
+/**
+ * A list whose every row is a link. `columns: 2` lays the rows out in two columns from 1024 px, a separator above each
+ * row but those of the first line. A row with `pastCap` is not drawn from 1024 px.
+ */
+function LinkList({
+  columns = 1,
+  items,
+}: {
+  columns?: 1 | 2
+  items: { content: ReactNode; href: string; key: number; pastCap?: boolean }[]
+}): JSX.Element {
   return (
-    <ItemGroup>
+    <ItemGroup className={cn(columns === 2 && '@min-[1024px]:grid @min-[1024px]:grid-cols-2 @min-[1024px]:gap-x-4')}>
       {items.map((item, index) => (
         // The separator sits inside the list item: a list holds list items only.
-        <div key={item.key} role="listitem">
-          {index > 0 && <ItemSeparator />}
+        <div className={cn(item.pastCap && '@min-[1024px]:hidden')} data-past-cap={item.pastCap || undefined} key={item.key} role="listitem">
+          {index > 0 && <ItemSeparator className={cn(columns === 2 && index < columns && '@min-[1024px]:hidden')} />}
           <Item asChild size="sm">
             <Link href={item.href}>{item.content}</Link>
           </Item>
         </div>
       ))}
     </ItemGroup>
-  )
-}
-
-/** Contacts as rows that open them in the agenda: name, status, subject and channel, and one line of detail. */
-function ContactList({
-  detail,
-  format,
-  rows,
-  strings,
-}: {
-  detail: (row: ContactRow) => string
-  format: ContactFormat
-  rows: ContactRow[]
-  strings: PanelStrings
-}): JSX.Element {
-  return (
-    <LinkList
-      items={rows.map((row) => ({
-        content: (
-          <ItemContent className="min-w-0 gap-1.5">
-            <ItemTitle className="w-full min-w-0">
-              <span className="truncate">{row.name || strings.contactNoName}</span>
-              <StatusPill status={row.status} strings={strings} />
-            </ItemTitle>
-            <ItemDescription className="line-clamp-1">{[row.subject, format.channel(row.channel)].filter(Boolean).join(' · ')}</ItemDescription>
-            <ItemDescription>{detail(row)}</ItemDescription>
-          </ItemContent>
-        ),
-        href: contactHref(row),
-        key: row.id,
-      }))}
-    />
   )
 }

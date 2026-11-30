@@ -93,16 +93,6 @@
   --text-4xl: 36px;
 }
 
-/* A list that scrolls inside its card: a soft shade on the top or bottom edge says there is more to scroll, and goes away
-   at that end (the card-coloured covers scroll with the content, the shades stay with the box). */
-@utility scroll-shade {
-  background:
-    linear-gradient(var(--card) 30%, transparent) top / 100% 2.5rem no-repeat local,
-    linear-gradient(transparent, var(--card) 70%) bottom / 100% 2.5rem no-repeat local,
-    radial-gradient(farthest-side at 50% 0, color-mix(in oklab, var(--foreground) 22%, transparent), transparent) top / 100% 1rem no-repeat scroll,
-    radial-gradient(farthest-side at 50% 100%, color-mix(in oklab, var(--foreground) 22%, transparent), transparent) bottom / 100% 1rem no-repeat scroll;
-}
-
 /* The part of Tailwind's reset (preflight) that the panel's shadcn components rely on. Its scope: elements marked
    `data-panel` (the sidebar, our screens) and every shadcn node (`data-slot`), which also covers the content Radix portals
    onto <body> (dialogs, sheets, menus, tooltips). The engine's own UI uses neither attribute (a test checks its shipped

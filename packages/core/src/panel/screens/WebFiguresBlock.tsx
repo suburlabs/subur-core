@@ -16,9 +16,10 @@ import { StatCard } from './StatCard.js'
 type Figures = Extract<WebFigures, { state: 'ok' }>
 
 /**
- * The website's visits on the home, placed in the home's grid (12 columns from 1024 px). With figures: the visitors, the
- * page views and the bounce rate of the period in a row, the visitors per day under them, all in the first nine
- * columns. Without: one block the height of a figure that says why there are none, never a number or a zero.
+ * The website's visits on the home. With figures, placed in the home's grid (12 columns from 1024 px): the visitors,
+ * the page views and the bounce rate of the period in a row, the visitors per day under them, all in the first nine
+ * columns. Without, one compact block that fills the column it is put in and says why there are none, never a number
+ * or a zero.
  */
 export function WebFiguresBlock({ locale, strings, web }: { locale: PanelLocale; strings: PanelStrings; web: WebFigures }): JSX.Element {
   if (web.state !== 'ok') {
@@ -27,13 +28,8 @@ export function WebFiguresBlock({ locale, strings, web }: { locale: PanelLocale;
         ? [UnplugIcon, strings.sourceNotConnected, strings.homeWebDisconnectedHint]
         : [CloudOffIcon, strings.sourceUnavailable, strings.homeWebUnavailableHint]
     return (
-      <section
-        aria-label={strings.homeFigureVisits}
-        className="grid min-w-0 @min-[560px]:col-span-2 @min-[1024px]:col-span-9"
-        data-state={web.state}
-        data-testid="home-web"
-      >
-        <Empty className="border bg-card p-6 md:p-6">
+      <section aria-label={strings.homeFigureVisits} className="flex min-w-0 flex-1 flex-col" data-state={web.state} data-testid="home-web">
+        <Empty className="flex-1 border bg-card p-6 md:p-6">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Icon />
@@ -106,6 +102,14 @@ function WebStats({ locale, strings, web }: { locale: PanelLocale; strings: Pane
             icon={<Icon />}
             label={label}
             testId={testId}
+            // On a phone the chart and its «Dades d'exemple» are a screen below: each figure says it too.
+            titleExtra={
+              web.sample ? (
+                <Badge size="sm" variant="warning-light">
+                  {strings.homeSampleShort}
+                </Badge>
+              ) : undefined
+            }
             tone={tone}
             trend={trendText(trend, options)}
             trendGood={good}
@@ -118,28 +122,33 @@ function WebStats({ locale, strings, web }: { locale: PanelLocale; strings: Pane
 }
 
 /**
- * The visitors per day. The series ends on today's Madrid day, as the home reads it, so the last day is still in
- * progress: its segment is dashed (decision F) and the note under the chart says so, and who is counted.
+ * The visitors per day, a line and its area without a dot per day. When the data says the last day is today (and there
+ * is a segment before it to dash), that day is still being counted: its segment is dashed (decision F), its label says
+ * «en curs» and the note under the chart says so. The note always says who is counted.
  */
 function DailyVisitors({ locale, strings, web }: { locale: PanelLocale; strings: PanelStrings; web: Figures }): JSX.Element {
   const day = dayLabel(locale)
   const last = web.daily.length - 1
-  const labelOf = (date: string, index: number) => (index === last ? fill(strings.summaryWeekInProgress, { date: day(date) }) : day(date))
+  const inProgress = web.lastDayInProgress && web.daily.length > 1
+  const labelOf = (date: string, index: number) =>
+    inProgress && index === last ? fill(strings.summaryWeekInProgress, { date: day(date) }) : day(date)
   const total = web.daily.reduce((sum, point) => sum + point.visitors, 0)
   const today = web.daily.at(-1)
   return (
     <ChartCard
       chart={
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2" data-in-progress={inProgress} data-testid="web-daily-chart">
           <ChartSlot height="h-56">
             <AreaTrendChart
               data={web.daily.map((point) => ({ label: day(point.day), value: point.visitors }))}
-              inProgressLabel={today ? labelOf(today.day, last) : undefined}
+              dots={false}
+              inProgressLabel={inProgress && today ? labelOf(today.day, last) : undefined}
               seriesLabel={strings.homeVisitors}
             />
           </ChartSlot>
           <p className="text-xs text-muted-foreground">
-            <span>{strings.homeVisitsInProgress}</span> <span>{strings.homeVisitsConsent}</span>
+            {inProgress && <span>{strings.homeVisitsInProgress} </span>}
+            <span>{strings.homeVisitsConsent}</span>
           </p>
         </div>
       }

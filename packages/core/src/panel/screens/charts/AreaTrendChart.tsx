@@ -36,16 +36,19 @@ function TrendTooltip({
 }
 
 /**
- * One series as an area: a soft gradient under the line, small dots, a faint dashed grid and a tooltip. When
- * `inProgressLabel` is given, the last point is a period still in progress: its segment is dashed and unfilled, so a
- * half-counted period does not read as a fall (decision F), and its tooltip says so with that label.
+ * One series as an area: a soft gradient under the line, small dots (unless `dots` is false, for a long daily series),
+ * a faint dashed grid and a tooltip. When `inProgressLabel` is given, the last point is a period still in progress: its
+ * segment is dashed and unfilled, so a half-counted period does not read as a fall (decision F), and its tooltip says so
+ * with that label.
  */
 export function AreaTrendChart({
   data,
+  dots = true,
   inProgressLabel,
   seriesLabel,
 }: {
   data: Point[]
+  dots?: boolean
   inProgressLabel?: string
   seriesLabel: string
 }): JSX.Element {
@@ -84,7 +87,7 @@ export function AreaTrendChart({
         <Area
           activeDot={{ fill: 'var(--card)', r: 5, stroke: 'var(--color-value)', strokeWidth: 2 }}
           dataKey="done"
-          dot={{ fill: 'var(--card)', r: 3, stroke: 'var(--color-value)', strokeWidth: 2 }}
+          dot={dots ? { fill: 'var(--card)', r: 3, stroke: 'var(--color-value)', strokeWidth: 2 } : false}
           fill={`url(#${gradient})`}
           isAnimationActive={false}
           stroke="var(--color-value)"

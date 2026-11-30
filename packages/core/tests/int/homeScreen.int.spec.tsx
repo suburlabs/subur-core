@@ -1,11 +1,11 @@
 // core/packages/core/tests/int/homeScreen.int.spec.tsx — the panel's home screen, rendered with fixed data
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { emptyHome, fullHome, memberHome, webDisconnected, webOk, webOkNoPrevious, webUnavailable } from '../../src/panel/data/fixtures.js'
-import type { HomeData, WebFigures } from '../../src/panel/data/types.js'
+import type { ContactRow, HomeData, WebFigures } from '../../src/panel/data/types.js'
 import { fill, type PanelLocale, panelStrings } from '../../src/panel/i18n/strings.js'
-import { HomeScreen } from '../../src/panel/screens/HomeScreen.js'
+import { HomeScreen, TODAY_BESIDE_CHART } from '../../src/panel/screens/HomeScreen.js'
 import { WebFiguresBlock } from '../../src/panel/screens/WebFiguresBlock.js'
 
 const ca = panelStrings.ca
@@ -25,6 +25,16 @@ const show = (data: HomeData = fullHome, locale: PanelLocale = 'ca') =>
 const showWeb = (web: WebFigures, locale: PanelLocale = 'ca') => render(<WebFiguresBlock locale={locale} strings={panelStrings[locale]} web={web} />)
 const hrefs = (root: HTMLElement) => within(root).getAllByRole('link').map((link) => link.getAttribute('href'))
 const card = (id: string) => within(screen.getByTestId(id))
+/** True when `a` comes before `b` in the document. */
+const before = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+/** `count` contacts due today, all new, the oldest first. */
+const todayOf = (count: number): ContactRow[] =>
+  Array.from({ length: count }, (_, i) => ({ ...(fullHome.today[0] as ContactRow), id: 10 + i, name: `Contacte ${10 + i}` }))
+/** The day labels of the daily visitors' table. */
+const dailyTable = () => {
+  fireEvent.click(card('web-daily').getByRole('radio', { name: ca.chartViewTable }))
+  return within(card('web-daily').getByRole('table'))
+}
 
 /** The charts load lazily: wait until no placeholder is left. */
 const chartsLoaded = () => waitFor(() => expect(screen.queryAllByTestId('chart-loading')).toHaveLength(0))
@@ -66,6 +76,32 @@ describe('home screen', () => {
     expect(screen.getByTestId('web-daily').querySelector('[data-slot="chart"]')).not.toBeNull()
   })
 
+  it('marks the last day as in progress only when the data says it is today', async () => {
+    showWeb(webOk)
+    expect(webOk.lastDayInProgress).toBe(true)
+    expect(screen.getByTestId('web-daily-chart').dataset.inProgress).toBe('true')
+    expect(card('web-daily').getByText(ca.homeVisitsInProgress)).toBeTruthy()
+    await chartsLoaded()
+    expect(dailyTable().getByText(fill(ca.summaryWeekInProgress, { date: '15 de gen.' }))).toBeTruthy()
+    cleanup()
+
+    // A series that ends yesterday: nothing is in progress, and the panel says nothing of the kind.
+    showWeb({ ...webOk, lastDayInProgress: false })
+    expect(screen.getByTestId('web-daily-chart').dataset.inProgress).toBe('false')
+    expect(card('web-daily').queryByText(ca.homeVisitsInProgress)).toBeNull()
+    expect(card('web-daily').getByText(ca.homeVisitsConsent)).toBeTruthy()
+    await chartsLoaded()
+    expect(dailyTable().queryByText(/en curs/)).toBeNull()
+    cleanup()
+
+    // One day only: there is no segment to dash, so no note either.
+    showWeb({ ...webOk, daily: webOk.daily.slice(-1), lastDayInProgress: true })
+    expect(screen.getByTestId('web-daily-chart').dataset.inProgress).toBe('false')
+    expect(card('web-daily').queryByText(ca.homeVisitsInProgress)).toBeNull()
+    expect(card('web-daily').getByText(ca.homeVisitsConsent)).toBeTruthy()
+    await chartsLoaded()
+  })
+
   it('writes the figures with the grouping of the panel’s language', async () => {
     showWeb(webOk, 'en')
     expect(card('web-visitors').getByText('1,621')).toBeTruthy()
@@ -82,8 +118,15 @@ describe('home screen', () => {
   it('marks sample figures', async () => {
     showWeb({ ...webOk, sample: true })
     expect(screen.getAllByText(ca.homeSample)).toHaveLength(1)
-    expect(within(screen.getByTestId('home-web')).getByText(ca.homeSample)).toBeTruthy()
+    expect(card('web-daily').getByText(ca.homeSample)).toBeTruthy()
     expect([ca.homeSample, panelStrings.es.homeSample, panelStrings.en.homeSample]).toEqual(["Dades d'exemple", 'Datos de ejemplo', 'Sample data'])
+    // Each figure carries the short mark too, beside its name: on a phone the chart is a screen away.
+    for (const id of ['web-visitors', 'web-pageviews', 'web-bounce']) expect(card(id).getByText(ca.homeSampleShort)).toBeTruthy()
+    expect([ca.homeSampleShort, panelStrings.es.homeSampleShort, panelStrings.en.homeSampleShort]).toEqual(['Exemple', 'Ejemplo', 'Sample'])
+    await chartsLoaded()
+    cleanup()
+    showWeb(webOk)
+    expect(screen.queryByText(ca.homeSampleShort)).toBeNull()
     await chartsLoaded()
   })
 
@@ -94,8 +137,26 @@ describe('home screen', () => {
     expect(within(web).getByText(ca.sourceNotConnected)).toBeTruthy()
     for (const id of ['web-visitors', 'web-pageviews', 'web-bounce', 'web-daily']) expect(screen.queryByTestId(id)).toBeNull()
     expect(web.textContent).not.toMatch(/\d/)
-    // The rest of the home is still there.
+    expect([ca.sourceNotConnected, panelStrings.es.sourceNotConnected, panelStrings.en.sourceNotConnected]).toEqual([
+      'Les visites encara no estan connectades',
+      'Las visitas todavía no están conectadas',
+      'Visits are not connected yet',
+    ])
+    expect(within(web).getByText(ca.homeWebDisconnectedHint)).toBeTruthy()
+    expect(ca.homeWebDisconnectedHint).toMatch(/^No vol dir zero visites/)
+    // The rest of the home is still there, and it leads: today and the contacts first, the notice after them.
     for (const id of ['home-contacts', 'home-today', 'home-pages', 'home-ring', 'home-activity']) expect(screen.getByTestId(id)).toBeTruthy()
+    const [today, contacts, pages] = ['home-today', 'home-contacts', 'home-pages'].map((id) => screen.getByTestId(id)) as [HTMLElement, HTMLElement, HTMLElement]
+    expect(before(today, contacts)).toBe(true)
+    expect(before(contacts, web)).toBe(true)
+    expect(before(web, pages)).toBe(true)
+  })
+
+  it('with figures, the visits lead and today sits beside the chart', () => {
+    show()
+    const [web, contacts, today] = ['home-web', 'home-contacts', 'home-today'].map((id) => screen.getByTestId(id)) as [HTMLElement, HTMLElement, HTMLElement]
+    expect(before(web, contacts)).toBe(true)
+    expect(before(contacts, today)).toBe(true)
   })
 
   it('says the figures could not be read when the source does not answer', () => {
@@ -103,7 +164,8 @@ describe('home screen', () => {
     const web = screen.getByTestId('home-web')
     expect(within(web).getByText(ca.sourceUnavailable)).toBeTruthy()
     expect(within(web).queryByText(ca.sourceNotConnected)).toBeNull()
-    expect(ca.sourceUnavailable).not.toBe(ca.sourceNotConnected)
+    expect(ca.sourceUnavailable).toBe('Ara no hem pogut llegir les visites')
+    expect(within(web).getByText(ca.homeWebUnavailableHint)).toBeTruthy()
     for (const id of ['web-visitors', 'web-pageviews', 'web-bounce', 'web-daily']) expect(screen.queryByTestId(id)).toBeNull()
     expect(web.textContent).not.toMatch(/\d/)
   })
@@ -132,6 +194,19 @@ describe('home screen', () => {
     const todo = card('home-contacts').getByRole('link', { name: fill(ca.homeContactsTodo, { count: 2 }) })
     expect(todo.getAttribute('href')).toBe('/admin/contacts?tab=todo')
     expect(contacts.textContent).not.toContain('%')
+    expect(todo.className).toMatch(/warning/)
+  })
+
+  it('says there is nothing to attend to, without the warning tone, when nobody waits', () => {
+    show({ ...fullHome, contacts: { ...fullHome.contacts, todo: 0 } })
+    const none = card('home-contacts').getByText(ca.homeContactsNoneTodo)
+    expect(none.closest('[data-slot="badge"]')?.className).not.toMatch(/warning/)
+    expect(card('home-contacts').queryByText(fill(ca.homeContactsTodo, { count: 0 }))).toBeNull()
+    expect([ca.homeContactsNoneTodo, panelStrings.es.homeContactsNoneTodo, panelStrings.en.homeContactsNoneTodo]).toEqual([
+      'Res per atendre',
+      'Nada por atender',
+      'Nothing to attend to',
+    ])
   })
 
   it('lists what to do today, each contact linking to it in the agenda', () => {
@@ -145,6 +220,38 @@ describe('home screen', () => {
       '/admin/contacts?tab=active&id=3',
       '/admin/contacts?tab=todo',
     ])
+  })
+
+  it('beside the chart, today lists whole compact rows up to its cap and says how many more wait', () => {
+    expect(TODAY_BESIDE_CHART).toBeGreaterThanOrEqual(2)
+    const waiting = TODAY_BESIDE_CHART + 2
+    show({ ...fullHome, today: todayOf(waiting) })
+    const today = screen.getByTestId('home-today')
+    const rows = [...today.querySelectorAll('[role="listitem"]')]
+    expect(rows).toHaveLength(waiting)
+    // From 1024 px the rows past the cap are not drawn, and every row drops its subject line.
+    expect(rows.filter((row) => row.hasAttribute('data-past-cap'))).toHaveLength(2)
+    expect(rows.slice(0, TODAY_BESIDE_CHART).every((row) => !row.hasAttribute('data-past-cap'))).toBe(true)
+    expect(today.querySelectorAll('[data-compact-hidden]')).toHaveLength(waiting)
+    expect(within(today).getByTestId('today-more').textContent).toBe(fill(ca.homeTodayMore, { count: 2 }))
+    expect([ca.homeTodayMore, panelStrings.es.homeTodayMore, panelStrings.en.homeTodayMore]).toEqual([
+      "i {count} més a l'agenda",
+      'y {count} más en la agenda',
+      'and {count} more in the agenda',
+    ])
+    cleanup()
+
+    show({ ...fullHome, today: todayOf(TODAY_BESIDE_CHART) })
+    expect(within(screen.getByTestId('home-today')).queryByTestId('today-more')).toBeNull()
+    expect(screen.getByTestId('home-today').querySelectorAll('[data-past-cap]')).toHaveLength(0)
+  })
+
+  it('without visits, today is wide and keeps its full rows', () => {
+    show({ ...fullHome, today: todayOf(4), web: webDisconnected })
+    const today = screen.getByTestId('home-today')
+    expect(today.querySelectorAll('[role="listitem"]')).toHaveLength(4)
+    expect(today.querySelectorAll('[data-compact-hidden]')).toHaveLength(0)
+    expect(within(today).queryByTestId('today-more')).toBeNull()
   })
 
   it('every list holds list items only, the separators inside them', async () => {

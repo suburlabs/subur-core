@@ -1,3 +1,5 @@
+'use client'
+
 import type { JSX } from 'react'
 
 import type { ActivityItem } from '../data/types.js'
@@ -22,6 +24,7 @@ function ago(locale: PanelLocale, at: string, now: string): string {
 /**
  * The latest things that happened in the agenda, newest first: a contact that arrived (and by which channel) or one that
  * changed status (and who changed it). `now` is the request's time, so «fa 2 hores» reads the same on server and client.
+ * A client module, as the status labels it uses are.
  */
 export function ActivityList({ items, locale, now, strings }: { items: ActivityItem[]; locale: PanelLocale; now: string; strings: PanelStrings }): JSX.Element {
   const format = contactFormatOf(locale, now, strings)

@@ -61,7 +61,10 @@ export type WebFigures =
   | {
       /** Percent, 0 to 100. */
       bounceRate: Trend
+      /** The visitors of each Madrid calendar day of the period (`YYYY-MM-DD`), oldest first, one entry per day. */
       daily: { day: string; visitors: number }[]
+      /** The last day of `daily` is today in Madrid, so it is still being counted. Set by the reader, not the source. */
+      lastDayInProgress: boolean
       pageviews: Trend
       periodDays: 28
       /** Generated figures of the demo, not measured ones. */

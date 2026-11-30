@@ -1,5 +1,5 @@
 import { addDays, PANEL_TIMEZONE, todayIn } from './today.js'
-import type { WebFigures } from './types.js'
+import type { MeasuredWebFigures } from './web.js'
 
 /** Visit figures that only the demo shows: invented, never measured. */
 const DAYS = 28
@@ -24,7 +24,7 @@ const visitorsOn = (day: string): number => {
  * Generated visit figures for the demo: the 28 days ending on today's Madrid day, plus the 28 before for the comparison.
  * Each day's value depends only on that day, so two calls the same day agree.
  */
-export function sampleWebFigures(now: Date): Extract<WebFigures, { state: 'ok' }> {
+export function sampleWebFigures(now: Date): MeasuredWebFigures {
   const today = todayIn(PANEL_TIMEZONE, now)
   const days = Array.from({ length: DAYS * 2 }, (_, i) => addDays(today, i - (DAYS * 2 - 1)))
   const earlier = days.slice(0, DAYS)
