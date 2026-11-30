@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { emptyHome, fullHome, memberHome } from '../../src/panel/data/fixtures.js'
+import { emptyHome, fullHome } from '../../src/panel/data/fixtures.js'
 import type { HomeData } from '../../src/panel/data/types.js'
 import { panelStrings } from '../../src/panel/i18n/strings.js'
 import { HomeScreen } from '../../src/panel/screens/HomeScreen.js'
@@ -54,33 +54,17 @@ describe('home screen', () => {
     expect(screen.getByText(ca.todayNothing)).toBeTruthy()
   })
 
-  it('never shows a number for visits when the source is not connected', () => {
-    for (const data of [fullHome, emptyHome]) {
-      show(data)
-      const tile = screen.getByTestId('figure-visits')
-      expect(tile.textContent).toContain(ca.sourceNotConnected)
-      expect(tile.textContent).not.toMatch(/\d/)
-      cleanup()
-    }
-  })
-
   it('every figure states its period', () => {
     show()
-    for (const id of ['figure-received', 'figure-todo', 'figure-active'])
-      expect(screen.getByTestId(id).textContent).toMatch(new RegExp(`${ca.periodLast7Days}|${ca.periodNow}`))
     expect(screen.getByTestId('figure-received').textContent).toContain('6')
-    expect(screen.getByTestId('figure-received').textContent).toContain(ca.periodLast7Days)
+    expect(screen.getByTestId('figure-received').textContent).toContain(ca.periodLast28Days)
+    expect(screen.getByTestId('figure-todo').textContent).toContain('2')
     expect(screen.getByTestId('figure-todo').textContent).toContain(ca.periodNow)
-    expect(screen.getByTestId('figure-active').textContent).toContain(ca.periodNow)
   })
 
-  it('shows the latest contacts with the day they arrived, linking to the agenda', () => {
+  it('has no block for the latest contacts, the service or the visits any more', () => {
     show()
-    const latest = screen.getByTestId('home-latest')
-    expect(within(latest).getAllByRole('listitem')).toHaveLength(5)
-    expect(within(latest).getAllByText('Va arribar el 12 de gen.')).toHaveLength(5)
-    expect(within(latest).getByText(ca.contactNoName)).toBeTruthy()
-    expect(hrefs(latest)).toContain('/admin/contacts?tab=closed&id=5')
+    for (const id of ['home-latest', 'home-service', 'home-languages', 'figure-visits']) expect(screen.queryByTestId(id)).toBeNull()
   })
 
   it('shows the recently edited pages with their date, linking to the editor', () => {
@@ -91,35 +75,9 @@ describe('home screen', () => {
     expect(hrefs(pages)).toEqual(['/admin/collections/pages/1', '/admin/collections/pages/2'])
   })
 
-  it('says so when there are no contacts or pages yet', () => {
+  it('says so when there are no pages yet', () => {
     show(emptyHome)
-    expect(within(screen.getByTestId('home-latest')).getByText(ca.contactsEmptyAll)).toBeTruthy()
     expect(within(screen.getByTestId('home-pages')).getByText(ca.homePagesEmpty)).toBeTruthy()
-  })
-
-  it('shows the service to an owner, linking to the service screen', () => {
-    show()
-    const service = screen.getByTestId('home-service')
-    expect(service.textContent).toContain('Business')
-    expect(hrefs(service)).toEqual(['/admin/service', 'mailto:suport@prova.example'])
-  })
-
-  it('lists the active languages, each named in its own language, in the order given', () => {
-    show()
-    const languages = within(screen.getByTestId('home-service')).getByTestId('home-languages')
-    expect(languages.textContent).toContain(ca.homeServiceLanguages)
-    expect(languages.textContent).toContain('Català, Español, English')
-    expect([...languages.querySelectorAll('[lang]')].map((el) => el.getAttribute('lang'))).toEqual(['ca', 'es', 'en'])
-    cleanup()
-    show({ ...fullHome, service: { ...fullHome.service!, activeLocales: ['en', 'xx'] } })
-    expect(screen.getByTestId('home-languages').textContent).toContain('English, XX')
-  })
-
-  it('hides the service block from a member', () => {
-    show(memberHome)
-    expect(screen.queryByTestId('home-service')).toBeNull()
-    expect(screen.queryByTestId('home-languages')).toBeNull()
-    expect(screen.queryByText(ca.homeServiceLanguages)).toBeNull()
   })
 
   it('keeps the heading order: one h1, then a h2 per block', () => {
@@ -127,9 +85,7 @@ describe('home screen', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       ca.homeTodayTitle,
-      ca.homeLatestTitle,
       ca.homePagesTitle,
-      ca.navService,
     ])
   })
 })

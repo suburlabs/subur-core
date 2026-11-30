@@ -1,4 +1,4 @@
-import { ArrowRightIcon, CalendarCheckIcon, FileTextIcon, InboxIcon, LanguagesIcon, LifeBuoyIcon, type LucideIcon } from 'lucide-react'
+import { ArrowRightIcon, CalendarCheckIcon, FileTextIcon, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import type { JSX, ReactNode } from 'react'
 
@@ -6,13 +6,12 @@ import { PANEL_TIMEZONE } from '../data/today.js'
 import type { ContactRow, HomeData } from '../data/types.js'
 import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { Button } from '../ui/button.js'
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader } from '../ui/card.js'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '../ui/card.js'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '../ui/item.js'
 import { BlockTitle } from './BlockTitle.js'
 import { agendaHref, type ContactFormat, contactFormatOf, TAB_OF_STATUS } from './contactFormat.js'
 import { FigureCard } from './FigureCard.js'
-import { LanguageNames, PLAN_NAMES } from './serviceFormat.js'
 import { StatusPill } from './StatusPill.js'
 
 export type HomeScreenProps = {
@@ -25,19 +24,17 @@ export type HomeScreenProps = {
 
 /** The panel's routes, as the sidebar's registry writes them. */
 const AGENDA = '/admin/contacts'
-const SERVICE = '/admin/service'
 
 /** The address of one contact in the agenda: opened under the tab that lists it. */
 const contactHref = (row: ContactRow) => agendaHref(AGENDA, { id: row.id, page: 1, query: '', tab: TAB_OF_STATUS[row.status] })
 
 /**
- * The panel's home: the greeting, what to answer today, the figures, the latest contacts, the pages edited recently and,
- * for owners, the service. Read-only and without client state: it renders on the server.
+ * The panel's home: the greeting, what to answer today, the contact figures and the pages edited recently. Read-only and
+ * without client state: it renders on the server. Provisional: the general home replaces it.
  */
 export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX.Element {
   const format = contactFormatOf(locale, now, strings)
   const today = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: PANEL_TIMEZONE, weekday: 'long' }).format(new Date(now))
-  const { figures } = data
 
   return (
     <div className="@container flex flex-col gap-6 px-(--gutter-h) pt-2 pb-12 text-base text-foreground" data-testid="home-screen">
@@ -70,34 +67,13 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
         </CardFooter>
       </Card>
 
-      <section aria-label={strings.homeFiguresLabel} className="grid grid-cols-2 gap-2 @min-[560px]:gap-3 @min-[880px]:grid-cols-4" role="region">
-        <FigureCard label={strings.homeFigureReceived} note={strings.periodLast7Days} testId="figure-received" value={figures.received7d} />
-        <FigureCard label={strings.contactsTabTodo} note={strings.periodNow} testId="figure-todo" value={figures.todo} />
-        <FigureCard label={strings.contactsTabActive} note={strings.periodNow} testId="figure-active" value={figures.active} />
-        {/* No visits source is connected yet: the tile says so and never draws a number. */}
-        <FigureCard label={strings.homeFigureVisits} note={strings.sourceNotConnected} testId="figure-visits" value={null} />
+      <section aria-label={strings.homeFiguresLabel} className="grid grid-cols-2 gap-2 @min-[560px]:gap-3" role="region">
+        <FigureCard label={strings.homeFigureReceived} note={strings.periodLast28Days} testId="figure-received" value={data.contacts.received28d} />
+        <FigureCard label={strings.contactsTabTodo} note={strings.periodNow} testId="figure-todo" value={data.contacts.todo} />
       </section>
 
       {/* One shrinkable column on a phone: an auto column grows to a long contact name and the page scrolls sideways. */}
-      <div className="grid grid-cols-1 items-start gap-6 @min-[880px]:grid-cols-2">
-        <Card data-testid="home-latest">
-          <CardHeader>
-            <BlockTitle>{strings.homeLatestTitle}</BlockTitle>
-          </CardHeader>
-          <CardContent className="px-2">
-            {data.latestContacts.length === 0 ? (
-              <BlockEmpty hint={strings.contactsEmptyAllHint} icon={InboxIcon} title={strings.contactsEmptyAll} />
-            ) : (
-              <ContactList
-                detail={(row) => fill(strings.contactReceived, { date: format.date(row.createdAt) })}
-                format={format}
-                rows={data.latestContacts}
-                strings={strings}
-              />
-            )}
-          </CardContent>
-        </Card>
-
+      <div className="grid grid-cols-1 items-start gap-6">
         <Card data-testid="home-pages">
           <CardHeader>
             <BlockTitle>{strings.homePagesTitle}</BlockTitle>
@@ -129,47 +105,6 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
           </CardContent>
         </Card>
       </div>
-
-      {data.service && (
-        <Card data-testid="home-service">
-          <CardHeader>
-            <BlockTitle>{strings.navService}</BlockTitle>
-            <CardDescription>{fill(strings.homeServicePlan, { plan: PLAN_NAMES[data.service.plan] })}</CardDescription>
-            <CardAction>
-              <Button asChild size="sm" variant="outline">
-                <Link href={SERVICE}>
-                  {strings.homeServiceLink}
-                  <ArrowRightIcon data-icon="inline-end" />
-                </Link>
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="flex flex-col px-2">
-            <Item data-testid="home-languages" size="sm">
-              <ItemMedia variant="icon">
-                <LanguagesIcon />
-              </ItemMedia>
-              <ItemContent className="min-w-0">
-                <ItemTitle>{strings.homeServiceLanguages}</ItemTitle>
-                <ItemDescription>
-                  <LanguageNames codes={data.service.activeLocales} />
-                </ItemDescription>
-              </ItemContent>
-            </Item>
-            <Item asChild size="sm">
-              <a href={`mailto:${data.service.supportEmail}`}>
-                <ItemMedia variant="icon">
-                  <LifeBuoyIcon />
-                </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <ItemTitle>{strings.homeServiceSupport}</ItemTitle>
-                  <ItemDescription className="truncate">{data.service.supportEmail}</ItemDescription>
-                </ItemContent>
-              </a>
-            </Item>
-          </CardContent>
-        </Card>
-      )}
     </div>
   )
 }

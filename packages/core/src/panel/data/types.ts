@@ -44,14 +44,60 @@ export type ContactsData = {
   totalPages: number
 }
 
+/** A figure and the same figure for the period before; null when there is nothing to compare with. */
+export type Trend = { current: number; previous: number | null }
+
+export type StatusCounts = Record<ContactStatus, number>
+
+/** One thing that happened to a contact. `by` and `contactName` are names to show, never emails; null when unknown. */
+export type ActivityItem =
+  | { at: string; by: string | null; channel: ContactChannel; contactId: number; contactName: string | null; kind: 'arrived' }
+  | { at: string; by: string | null; contactId: number; contactName: string | null; from: ContactStatus; kind: 'moved'; to: ContactStatus }
+
+/** The visits of the website. `disconnected`: no source is connected (never a zero); `unavailable`: there is one and it failed. */
+export type WebFigures =
+  | { state: 'disconnected' }
+  | { state: 'unavailable' }
+  | {
+      /** Percent, 0 to 100. */
+      bounceRate: Trend
+      daily: { day: string; visitors: number }[]
+      pageviews: Trend
+      periodDays: 28
+      /** Generated figures of the demo, not measured ones. */
+      sample: boolean
+      state: 'ok'
+      visitors: Trend
+    }
+
+export type AgendaSummary = {
+  activity: ActivityItem[]
+  byChannel: Record<ContactChannel, number>
+  byStatus: StatusCounts
+  figures: {
+    active: number
+    dueToday: number
+    oldestTodoDay: string | null
+    received7d: Trend
+    todo: number
+    won90d: { closed: number; won: number }
+  }
+  /** Null below SANKEY_MIN contacts in the period. */
+  flows: { channel: ContactChannel; count: number; status: ContactStatus }[] | null
+  response: { answered: number; medianHours: number | null; unanswered: number; withinDay: number }
+  /** Contacts received in the last SUMMARY_WEEKS weeks, by the furthest stage each one reached. */
+  funnel: { contacted: number; quoted: number; received: number; won: number }
+  weekly: { count: number; inProgress: boolean; weekStart: string }[]
+}
+
 export type HomeData = {
-  figures: { active: number; received7d: number; todo: number; visits: { connected: false } }
-  latestContacts: ContactRow[]
+  activity: ActivityItem[]
+  byStatus: StatusCounts
+  contacts: { received28d: number; todo: number; viaForm28d: number }
   recentPages: { href: string; id: number; title: string; updatedAt: string }[]
-  /** Null for members. */
-  service: { activeLocales: string[]; plan: 'starter' | 'business'; supportEmail: string } | null
   today: ContactRow[]
   userName: string
+  web: WebFigures
 }
 
 export type ServiceData = {
