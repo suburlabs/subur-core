@@ -80,7 +80,7 @@ Les regles de les xifres: cada xifra diu el seu període («últims 28 dies», �
 
 ### Pes de la primera càrrega
 
-Les peces pesades (les gràfiques, el tauler i el calendari) es carreguen a part, quan una vista les necessita (`lazy` a `screens/ContactsScreen.tsx` i a `screens/charts/lazy.tsx`). La primera càrrega de JavaScript de `/admin` en un build de producció de la demo és de 885,2 KB amb gzip (856,7 KB a la versió 0.2.0, mesurat igual: els fitxers d'entrada del *layout* del panell i de la seva pàgina, segons els manifests del build). Els components nous afegeixen uns 55 KB (8,3 KB amb gzip) al full d'estils del panell que compila cada client: 136 KB (21,5 KB amb gzip) a la demo, abans 81 KB (13,3 KB).
+Les peces pesades (les gràfiques, el tauler i el calendari) es carreguen a part, quan una vista les necessita (`lazy` a `screens/ContactsScreen.tsx` i a `screens/charts/lazy.tsx`). Cap mòdul del navegador no arriba a la taula de textos dels tres idiomes: cada pantalla rep els del seu idioma del servidor, i `fill` viu a part (`i18n/fill.ts`); `tests/int/useClient.int.spec.ts` ho comprova sobre `dist`. Mesurat a la 0.3.0, amb un build de producció de la demo, la primera càrrega de JavaScript de `/admin` és de 872,8 KB amb gzip (856,7 KB a la 0.2.0, mesurat igual: els fitxers d'entrada del *layout* del panell i de la seva pàgina, segons els manifests del build). Els components nous afegeixen uns 55 KB (8,3 KB amb gzip) al full d'estils del panell que compila cada client: 136 KB (21,5 KB amb gzip) a la demo a la 0.3.0, abans 81 KB (13,3 KB). Són mesures d'una versió, per comparar, no límits.
 
 ### Accessibilitat
 

@@ -19,8 +19,8 @@ export function monthGridOf(month: string): { first: string; last: string } {
 /**
  * The agenda's calendar for `month` (`YYYY-MM`; null is the current month in Madrid), read with the caller's access: the
  * open contacts with a follow-up inside the month's grid, and the most recent UNDATED_LIMIT open contacts without a
- * follow-up, with how many there are in all. A follow-up is a day
- * stored as a timestamp whose UTC date is the day (see `today.ts`), so the grid is compared by UTC dates.
+ * follow-up, with how many there are in all. A follow-up is a day stored as a timestamp whose UTC date is the day (see
+ * `today.ts`), so the grid is compared by UTC dates.
  */
 export async function getCalendarData(
   ctx: PanelContext,
