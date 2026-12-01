@@ -31,8 +31,6 @@ export type SummaryContact = {
 
 const dayOf = (iso: string): string => todayIn(PANEL_TIMEZONE, new Date(iso))
 
-const zeroCounts = (): StatusCounts => ({ contacted: 0, lost: 0, new: 0, quoted: 0, won: 0 })
-
 /** The most advanced stage a contact reached; a lost contact stops where it was before being lost. */
 function furthestStage(contact: SummaryContact): number {
   let furthest = STAGE[contact.status] ?? 0
