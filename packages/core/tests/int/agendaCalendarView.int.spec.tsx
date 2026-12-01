@@ -107,12 +107,19 @@ describe('agenda calendar view', () => {
     expect(headers[6]).toMatch(/^dg/)
     expect(props().weekStartsOn).toBe(1)
     expect(props().view).toBe('month')
-    // A follow-up is a day: all-day, from midnight to midnight in Madrid, with no time on its chip.
-    expect(eventOf(3)).toMatchObject({ allDay: true, title: 'Contacte 3' })
+    // A follow-up is a day, from midnight to midnight in Madrid, with no time on its chip. It is not flagged all-day: the
+    // stock month view draws all-day events outside the grid's cells, where assistive technology cannot place them.
+    expect(eventOf(3)).toMatchObject({ allDay: false, title: 'Contacte 3' })
     expect(eventOf(3).start.getTime()).toBe(startOfDay(MADRID, '2026-01-15').getTime())
     expect(eventOf(3).end.getTime()).toBe(startOfDay(MADRID, '2026-01-16').getTime())
-    expect(screen.getByRole('button', { name: /^Contacte 3/ }).textContent).toBe('Contacte 3')
+    const chip = screen.getByRole('button', { name: /^Contacte 3/ })
+    expect(chip.textContent).toBe('Contacte 3')
+    // Its label says the day, never a time, and it sits in its day's cell.
+    expect(chip.getAttribute('aria-label')).toBe('Contacte 3, 15 de gen.')
+    expect(chip.closest('[role="gridcell"]')).not.toBeNull()
     expect(screen.getByText(fill(ca.calendarCount, { count: 1 }))).toBeTruthy()
+    // The hint under the grid says how to move a follow-up.
+    expect(screen.getByText(ca.calendarHint)).toBeTruthy()
   })
 
   it('on a phone lists the month day by day, each day named in the panel language and in its order', () => {
@@ -132,6 +139,10 @@ describe('agenda calendar view', () => {
       expect(within(today as HTMLElement).getByText(ca.calendarToday)).toBeTruthy()
       // The open contacts without a date stay below.
       expect(screen.getByTestId('calendar-undated')).toBeTruthy()
+      // Nothing is dragged in the list: the hint sends to the contact's detail and never says to drag.
+      expect(screen.getByText(ca.calendarHintPhone)).toBeTruthy()
+      expect(screen.queryByText(ca.calendarHint)).toBeNull()
+      expect(ca.calendarHintPhone).not.toMatch(/arrossega/i)
       cleanup()
 
       show(fullCalendar, 'es')

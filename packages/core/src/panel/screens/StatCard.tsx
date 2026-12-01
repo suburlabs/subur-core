@@ -60,7 +60,8 @@ export function StatCard({
         </IconTile>
         <span className="font-medium">{label}</span>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
+      {/* At the card's bottom: when a label takes two lines, the numbers of a row of cards still line up. */}
+      <CardContent className="mt-auto flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="font-serif text-4xl leading-none tabular-nums">{value}</span>
           {valueNote && <span className="text-sm text-muted-foreground">{valueNote}</span>}

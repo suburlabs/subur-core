@@ -33,8 +33,9 @@ export function StageFunnel({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-6" data-testid="stage-funnel">
       {funnel.received > 0 ? (
+        // Hidden from assistive technology (the stages are written beside it): no keyboard stop of the chart library inside it.
         <ChartContainer aria-hidden className="aspect-auto w-full" config={config} style={{ height }}>
-          <FunnelChart margin={{ bottom: 0, left: 0, right: 0, top: 0 }}>
+          <FunnelChart accessibilityLayer={false} margin={{ bottom: 0, left: 0, right: 0, top: 0 }}>
             <Funnel data={data} dataKey="value" isAnimationActive={false} lastShapeType="rectangle" nameKey="name" stroke="var(--card)" strokeWidth={2} />
           </FunnelChart>
         </ChartContainer>

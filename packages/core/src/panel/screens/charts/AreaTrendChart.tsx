@@ -69,7 +69,12 @@ export function AreaTrendChart({
     )
 
   return (
-    <ChartContainer className="aspect-auto h-56 w-full" config={config} data-testid="area-trend-chart">
+    // The chart takes the keyboard (its arrow keys walk the points with the tooltip): it shows where the focus is.
+    <ChartContainer
+      className="aspect-auto h-56 w-full [&_.recharts-surface:focus-visible]:rounded-sm [&_.recharts-surface:focus-visible]:outline-2 [&_.recharts-surface:focus-visible]:outline-solid [&_.recharts-surface:focus-visible]:outline-offset-2 [&_.recharts-surface:focus-visible]:outline-ring"
+      config={config}
+      data-testid="area-trend-chart"
+    >
       <AreaChart data={rows} margin={{ bottom: 0, left: 0, right: 12, top: 12 }}>
         <defs>
           <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">

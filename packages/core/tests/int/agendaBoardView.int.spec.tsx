@@ -78,6 +78,13 @@ describe('agenda board view', () => {
     expect(within(screen.getByTestId('board-card-2')).getByRole('link', { name: ca.contactNoName })).toBeTruthy()
   })
 
+  it('is a named region the keyboard stops on, so its sideways scroll can be reached', () => {
+    show()
+    const region = screen.getByRole('region', { name: fill(ca.chartScrollLabel, { title: ca.agendaViewBoard }) })
+    expect(region.getAttribute('tabindex')).toBe('0')
+    for (const status of ['new', 'contacted', 'quoted', 'won', 'lost'] as const) expect(region.contains(column(status))).toBe(true)
+  })
+
   it('says the closed columns hold the last 90 days and links them to the list', () => {
     show()
     for (const [status, name] of [

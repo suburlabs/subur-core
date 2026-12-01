@@ -59,7 +59,7 @@ export function CalendarDayList({
           <ItemGroup>
             {contacts.map((row) => (
               <div key={row.id} role="listitem">
-                <Item className={cn('relative px-0', nav.selectedId === row.id && 'bg-accent')} size="sm">
+                <Item className={cn('relative px-0 has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50', nav.selectedId === row.id && 'bg-accent')} size="sm">
                   <ItemContent className="min-w-0">
                     <ItemTitle className="w-full min-w-0">
                       <a

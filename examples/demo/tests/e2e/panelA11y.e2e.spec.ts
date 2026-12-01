@@ -2,14 +2,21 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { getPayload } from 'payload'
 
+import { addDays, PANEL_TIMEZONE, todayIn } from '../../../../packages/core/src/panel/data/today.js'
+import { fill, panelStrings } from '../../../../packages/core/src/panel/i18n/strings.js'
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 import { cleanupTestUser, seedTestUser, type TestUser } from '../helpers/seedUser'
 
-// The panel's own screens (Home, Contacts, Service, Team, Site settings, Help) and our sidebar: axe finds no serious or
-// critical WCAG 2.2 AA violation in light or dark, the two most used dialogs included; the whole Contacts flow works
-// from the keyboard with a visible focus at every step; and at 390px no screen scrolls sideways. Selectors are test ids:
-// the panel follows the account's language and Playwright browses in English.
+// The panel's own screens (Home, Contacts and its summary, board and calendar, Service, Team, Site settings, Help, the
+// own account) and our sidebar, folded too: axe finds no serious or critical WCAG 2.2 AA violation in light or dark, the
+// two most used dialogs and the account's errors included; the whole Contacts flow, a follow-up's new date from the
+// calendar, a chart's table, a board move undone from its toast and the board's own sideways scroll work from the
+// keyboard with a visible focus at every step; and at 390px no screen scrolls sideways. The home with visits exists only
+// in the demo: its block runs against a demo server (SUBUR_DEMO_E2E=1), and the rest against the usual one. Selectors are
+// test ids and the panel's own strings: the panel follows the account's language and Playwright browses in English.
+const DEMO = process.env.SUBUR_DEMO_E2E === '1'
+const en = panelStrings.en
 
 const OWNER: TestUser = { email: 'panel-a11y-owner@subur.dev', password: 'test', role: 'admin' }
 const MEMBER: TestUser = { email: 'panel-a11y-member@subur.dev', password: 'test', role: 'member' }
@@ -26,10 +33,17 @@ const ENGINE_EXCLUDES: string[] = []
 
 type Theme = 'light' | 'dark'
 
-/** The six screens; Contacts with a contact open, Help as the list and as one guide. */
+/**
+ * The panel's screens; Contacts with a contact open, and its summary, board and calendar; Help as the list and as one
+ * guide; the own account. On this server the home has no source of visits (its block says so).
+ */
 const screensOf = (contactId: number): { path: string; ready: string[] }[] => [
   { path: '/admin', ready: ['home-screen'] },
   { path: `/admin/contacts?tab=todo&id=${contactId}`, ready: ['contacts-screen', 'contact-detail'] },
+  { path: '/admin/contacts?view=summary', ready: ['agenda-summary', 'summary-weekly'] },
+  { path: '/admin/contacts?view=board', ready: ['agenda-board', 'board-scroll'] },
+  { path: '/admin/contacts?view=calendar', ready: ['agenda-calendar'] },
+  { path: '/admin/me', ready: ['account-screen'] },
   { path: '/admin/service', ready: ['service-screen'] },
   { path: '/admin/team', ready: ['team-screen'] },
   { path: '/admin/site', ready: ['site-screen'] },
@@ -37,13 +51,31 @@ const screensOf = (contactId: number): { path: string; ready: string[] }[] => [
   { path: '/admin/help/answer-a-contact', ready: ['help-screen', 'help-guide'] },
 ]
 
-async function createContact(name: string, status: 'new' | 'contacted' = 'new'): Promise<number> {
+/** Today in Madrid, as the panel counts days. */
+const today = () => todayIn(PANEL_TIMEZONE, new Date())
+
+async function createContact(name: string, status: 'new' | 'contacted' = 'new', followUpOn: string | null = null): Promise<number> {
   const payload = await getPayload({ config })
   const contact = await payload.create({
     collection: 'contacts',
-    data: { channel: 'form', email: 'panel-a11y@example.com', message: 'Voldria un pressupost per pintar el pis.', name, status, subject: 'Pintar el pis' },
+    data: {
+      channel: 'form',
+      email: 'panel-a11y@example.com',
+      followUpOn: followUpOn ? `${followUpOn}T12:00:00.000Z` : null,
+      message: 'Voldria un pressupost per pintar el pis.',
+      name,
+      status,
+      subject: 'Pintar el pis',
+    },
   })
   return contact.id
+}
+
+/** The stored follow-up day of a contact. */
+async function followUpOf(id: number): Promise<string | null> {
+  const payload = await getPayload({ config })
+  const contact = await payload.findByID({ collection: 'contacts', depth: 0, id })
+  return contact.followUpOn ? contact.followUpOn.slice(0, 10) : null
 }
 
 async function removeSeed(): Promise<void> {
@@ -54,6 +86,12 @@ async function removeSeed(): Promise<void> {
 
 const sidebar = (page: Page) => page.getByTestId('panel-sidebar')
 const html = (page: Page) => page.locator('html')
+
+/**
+ * The engine's template has taken its navigation state in the browser. The server draws the navigation open; on a phone
+ * the browser closes it once hydrated, and until then the engine's own header is wider than the screen.
+ */
+const navHydrated = (page: Page) => expect(page.locator('.template-default--nav-hydrated')).toHaveCount(1)
 
 /** The theme button switches to the other theme: it is pressed only when the page is not in `theme` yet. */
 async function setTheme(page: Page, theme: Theme): Promise<void> {
@@ -83,8 +121,8 @@ async function seriousViolations(page: Page, where: string): Promise<string[]> {
 
 /**
  * Where the focus is and whether it shows: an outline, or a ring (a box-shadow layer with no offset and no blur, as the
- * components draw it). Two components draw it around the element that has the focus: a contact row around its link, and
- * an input group around its input. Installed in the page, so a Tab stop costs one round trip.
+ * components draw it). Some components draw it around the element that has the focus: a contact row (and a board card)
+ * around its link, and an input group around its input. Installed in the page, so a Tab stop costs one round trip.
  */
 function installFocusProbe(): void {
   const shows = (element: Element) => {
@@ -101,7 +139,7 @@ function installFocusProbe(): void {
   ;(globalThis as Record<string, unknown>).__focusState = async () => {
     const active = document.activeElement
     if (!active || active === document.body) return { ours: false, target: false, visible: false, what: 'nothing (body)' }
-    const row = active.tagName === 'A' ? active.closest('[data-slot="item"]') : null
+    const row = active.tagName === 'A' ? active.closest('[data-slot="item"], [data-testid^="board-card-"]') : null
     const group = active.closest('[data-slot="input-group"]')
     // A native date field: Chrome does not always match `:focus-visible` on the segment it enters on (it does on the others,
     // and the group draws its ring then), but highlights the focused segment itself, inside the control.
@@ -145,7 +183,9 @@ async function tabTo(page: Page, target: Locator, step: string, backwards = fals
       const focus = await focusState(page)
       visited.push(focus.ours ? focus.what : '(outside the panel)')
       if (focus.ours) expect(focus.visible, `${step} (on the way): focus not visible on ${focus.what}`).toBe(true)
-      if (focus.target) return
+      // The mark is lost when the target is drawn again (a chart that loads, a calendar that measures its cells): then the
+      // focused element is compared with the target itself.
+      if (focus.target || (focus.ours && (await isFocused(target)))) return
     }
     throw new Error(`${step}: the keyboard never reached the target. Stops: ${visited.join(' → ')}`)
   } finally {
@@ -167,12 +207,29 @@ async function choose(page: Page, option: Locator, step: string): Promise<void> 
   throw new Error(`${step}: the arrow keys never reached the option`)
 }
 
+/** Presses Tab until the focus is on one of `targets`, and says which one it reached first (its index). */
+async function firstReached(page: Page, targets: Locator[], step: string): Promise<number> {
+  for (const [index, target] of targets.entries()) await target.evaluate((element, i) => element.setAttribute('data-tab-order', String(i)), index)
+  try {
+    for (let presses = 0; presses < 150; presses++) {
+      await page.keyboard.press('Tab')
+      const reached = await page.evaluate(() => document.activeElement?.getAttribute('data-tab-order') ?? null)
+      if (reached !== null) return Number(reached)
+    }
+    throw new Error(`${step}: the keyboard reached none of the targets`)
+  } finally {
+    for (const target of targets) await target.evaluate((element) => element.removeAttribute('data-tab-order')).catch(() => undefined)
+  }
+}
+
 test.describe('panel accessibility', () => {
+  test.skip(DEMO, 'Runs against the usual server; the demo server has its own block below.')
   test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { height: 900, width: 1280 } })
   // axe over a whole panel screen takes seconds; a test walks up to twelve of them.
   test.describe.configure({ timeout: 300_000 })
 
   let openContact: number
+  let dated: number
 
   test.beforeEach(async ({ page }) => {
     // `pnpm test:e2e` loads specs through tsx, whose `__name` helper does not exist inside the page (see contrast.e2e.spec.ts).
@@ -188,7 +245,9 @@ test.describe('panel accessibility', () => {
     await seedTestUser(OWNER)
     await seedTestUser(MEMBER)
     openContact = await createContact(`${PREFIX} Alba Inventada`)
-    await createContact(`${PREFIX} Bru Suposat`, 'contacted')
+    // A follow-up in four days, a day the demo seed leaves free (its own follow-ups would fold this one into «+1 more»),
+    // always inside the current month's grid of six weeks: the calendar has one to reach from the keyboard.
+    dated = await createContact(`${PREFIX} Bru Suposat`, 'contacted', addDays(today(), 4))
     // A long name, newest of all: it heads Home's latest contacts and the agenda, where it must truncate, not widen the page.
     await createContact(`${PREFIX} Bartomeu-Fernández-Villanueva-Puigdomènech-Casademunt`)
   })
@@ -229,6 +288,8 @@ test.describe('panel accessibility', () => {
       const found: string[] = []
 
       await open(page, '/admin/contacts', ['contacts-screen'], theme)
+      // Hydrated first: a click on the server-drawn button before the browser takes over opens nothing.
+      await page.waitForLoadState('networkidle')
       await page.getByTestId('contact-new').click()
       const newContact = page.getByRole('dialog')
       await expect(newContact).toBeVisible()
@@ -241,6 +302,7 @@ test.describe('panel accessibility', () => {
       await expect(newContact).toHaveCount(0)
 
       await open(page, '/admin/team', ['team-screen'], theme)
+      await page.waitForLoadState('networkidle')
       await page.getByTestId('team-invite').click()
       const invite = page.getByTestId('invite-dialog')
       await expect(invite).toBeVisible()
@@ -424,6 +486,125 @@ test.describe('panel accessibility', () => {
     await expect(dialog.locator('[aria-live="polite"]')).toHaveCount(1)
   })
 
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the folded sidebar names every link and the account's errors are tied to their fields (${theme})`, async ({ page }) => {
+      await login({ page, user: OWNER })
+      await setTheme(page, theme)
+      const found: string[] = []
+
+      await page.getByTestId('sidebar-collapse').click()
+      await expect(sidebar(page)).toHaveAttribute('data-collapsible', 'icon')
+      try {
+        const links = sidebar(page).getByRole('link')
+        expect(await links.count()).toBeGreaterThan(5)
+        for (const link of await links.all()) await expect(link).toHaveAccessibleName(/\S/)
+        found.push(...(await seriousViolations(page, 'home, sidebar folded')))
+      } finally {
+        await page.getByTestId('sidebar-collapse').click()
+        await expect(sidebar(page)).toHaveAttribute('data-collapsible', '')
+      }
+
+      // Two different passwords: the error is announced on the field it belongs to.
+      await open(page, '/admin/me', ['account-screen'], theme)
+      const screen = page.getByTestId('account-screen')
+      await screen.getByTestId('account-password').fill('una-contrasenya-llarga')
+      await screen.getByTestId('account-password-repeat').fill('una-altra-contrasenya')
+      await screen.getByTestId('account-change-password').click()
+      const repeat = screen.getByTestId('account-password-repeat')
+      await expect(repeat).toHaveAttribute('aria-invalid', 'true')
+      await expect(repeat).toHaveAccessibleDescription(en.accountPasswordMismatch)
+      await expect(screen.getByTestId('account-password')).toHaveAccessibleName(en.accountNewPassword)
+      found.push(...(await seriousViolations(page, 'account, with an error')))
+
+      expect(found, `axe in the ${theme} theme`).toEqual([])
+    })
+  }
+
+  test("from the keyboard, a follow-up's date changes from the calendar through its contact", async ({ page }) => {
+    await login({ page, user: OWNER })
+    await page.goto('/admin/contacts?view=calendar')
+    const name = `${PREFIX} Bru Suposat`
+    const chip = page.locator('[data-slot="event-calendar-event"]').filter({ hasText: name })
+    await tabTo(page, chip, 'reach the follow-up in the calendar')
+    await expectFocusVisible(page, 'the follow-up in the calendar')
+    await page.keyboard.press('Enter')
+    await page.waitForURL(new RegExp(`view=calendar.*id=${dated}`))
+    const detail = page.getByTestId('contact-detail')
+    await expect(detail.getByRole('heading', { name })).toBeVisible()
+
+    // The date field, typed digit by digit in the browser's own order of its parts: month first in American English, day
+    // first in most other languages (the order follows the browser's language, not the page's).
+    const field = detail.getByLabel(en.contactFollowUp)
+    await tabTo(page, field, 'reach the follow-up date')
+    const next = addDays(today(), 5)
+    const [year, month, day] = next.split('-')
+    await page.keyboard.type(`${month}${day}${year}`)
+    if ((await field.inputValue()) !== next) {
+      // Back to the field's first part (Tab and Shift+Tab move between its parts), in the other order.
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.type(`${day}${month}${year}`)
+    }
+    await expect(field).toHaveValue(next)
+    const save = detail.locator('form').filter({ has: page.getByLabel(en.contactFollowUp) }).getByRole('button', { name: en.contactSave, exact: true })
+    await tabTo(page, save, 'reach «Save»')
+    await expectFocusVisible(page, '«Save» of the follow-up')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => followUpOf(dated)).toBe(next)
+  })
+
+  test("from the keyboard, a chart shows its table and a board move is undone from the toast", async ({ page }) => {
+    await login({ page, user: OWNER })
+    await page.goto('/admin/contacts?view=summary')
+    // The weekly chart's «Chart / Table» switch, a pair of radios: the arrow keys move between the two, Enter picks one.
+    const weekly = page.getByTestId('summary-weekly')
+    const chartSide = weekly.getByRole('radio', { name: en.chartViewChart })
+    await tabTo(page, chartSide, "reach the weekly chart's switch")
+    await expectFocusVisible(page, "the weekly chart's switch")
+    await page.keyboard.press('ArrowRight')
+    await expect(weekly.getByRole('radio', { name: en.chartViewTable })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(weekly.getByRole('table', { name: fill(en.chartTableLabel, { title: en.summaryWeeklyTitle }) })).toBeVisible()
+    await expectFocusVisible(page, "the weekly chart's switch, on the table")
+
+    // A move from the card's menu raises a toast in a live region; Alt+T (the toast library's shortcut) reaches it and
+    // Tab its «Undo».
+    const name = `${PREFIX} Alba Inventada`
+    await page.goto('/admin/contacts?view=board')
+    const menu = page.getByTestId('board-column-new').getByRole('button', { name: fill(en.boardMoveOf, { name }) })
+    await tabTo(page, menu, "reach the card's menu")
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem', { name: en.contactStatusContacted })).toBeFocused()
+    await page.keyboard.press('Enter')
+    const toast = page.locator('.payload-toast-item').filter({ hasText: fill(en.boardMovedTo, { status: en.contactStatusContacted }) })
+    await expect(toast).toBeVisible()
+    await expect(page.locator('section[aria-live="polite"]').filter({ has: toast })).toHaveCount(1)
+    await page.keyboard.press('Alt+KeyT')
+    const undo = toast.getByRole('button', { name: en.agendaUndo })
+    for (let presses = 0; presses < 5 && !(await isFocused(undo)); presses++) await page.keyboard.press('Tab')
+    await expect(undo).toBeFocused()
+    await expectFocusVisible(page, '«Undo» in the toast')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('board-column-new').getByTestId(/^board-card-/).filter({ hasText: name })).toBeVisible()
+    await expect.poll(async () => (await getPayload({ config })).findByID({ collection: 'contacts', depth: 0, id: openContact }).then((c) => c.status)).toBe('new')
+  })
+
+  test("at 390px the board's own sideways scroll is a named stop that the arrow keys scroll", async ({ page }) => {
+    await page.setViewportSize({ height: 844, width: 390 })
+    await login({ page, user: OWNER })
+    await page.goto('/admin/contacts?view=board')
+    const region = page.getByRole('region', { name: fill(en.chartScrollLabel, { title: en.agendaViewBoard }) })
+    await expect(region).toBeVisible()
+    await navHydrated(page)
+    expect(await region.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+    await tabTo(page, region, 'reach the board')
+    await expectFocusVisible(page, 'the board')
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+    // The page itself does not move sideways.
+    expect(await page.evaluate(() => document.body.scrollWidth - document.body.clientWidth)).toBeLessThanOrEqual(0)
+  })
+
   test('at 390px no screen scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ height: 844, width: 390 })
     await login({ page, user: OWNER })
@@ -431,6 +612,7 @@ test.describe('panel accessibility', () => {
     for (const screen of screensOf(openContact)) {
       await page.goto(screen.path)
       for (const id of screen.ready) await expect(page.getByTestId(id)).toBeVisible()
+      await navHydrated(page)
       await page.evaluate(() => document.fonts.ready)
       await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
       const measure = await page.evaluate(() => {
@@ -455,5 +637,65 @@ test.describe('panel accessibility', () => {
         wide.push(`${screen.path}: body +${measure.body}px, document +${measure.document}px — ${measure.culprits.join(' | ')}`)
     }
     expect(wide).toEqual([])
+  })
+})
+
+test.describe('panel accessibility, the home with visits (demo)', () => {
+  test.skip(!DEMO, 'Needs a demo server started with SUBUR_DEMO=1 and SUBUR_DEMO_E2E=1 set: only the demo has visits.')
+  test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { height: 900, width: 1280 } })
+  test.describe.configure({ timeout: 300_000 })
+
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const scope = globalThis as Record<string, unknown>
+      if (typeof scope.__name !== 'function') scope.__name = (value: unknown) => value
+    })
+    await page.addInitScript(installFocusProbe)
+  })
+  test.beforeAll(async () => {
+    await seedTestUser(OWNER)
+  })
+  test.afterAll(async () => {
+    await cleanupTestUser(OWNER)
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`the home with sample visits has no serious or critical violation (${theme})`, async ({ page }) => {
+      await login({ page, user: OWNER })
+      await setTheme(page, theme)
+      await open(page, '/admin', ['home-screen', 'web-daily'], theme)
+      await expect(page.getByTestId('home-web')).toHaveAttribute('data-state', 'ok')
+      expect(await seriousViolations(page, `home with visits (${theme})`)).toEqual([])
+    })
+  }
+
+  test('the home reads block by block from the keyboard: the visits, then the contacts, then today', async ({ page }) => {
+    // From 1024px the contacts card sits beside the visit figures, in the first row, and today under it. The focus goes
+    // through the visits block (one labelled section: its chart's switch), then the contacts card, then today: the order
+    // the page is written in and a screen reader reads, one block after the other (WCAG 2.4.3). Below 1024px the blocks
+    // stack in that same order.
+    await login({ page, user: OWNER })
+    await setTheme(page, 'light')
+    await open(page, '/admin', ['home-screen', 'web-daily'], 'light')
+    const visits = page.getByTestId('web-daily').getByRole('radio', { name: en.chartViewChart })
+    const contacts = page.getByTestId('home-contacts').getByRole('link')
+    const todayCard = page.getByTestId('home-today').getByRole('link').first()
+    await page.getByTestId('home-screen').getByRole('heading', { level: 1 }).click()
+    expect(await firstReached(page, [visits, contacts, todayCard], 'the home')).toBe(0)
+    await expectFocusVisible(page, "the visits chart's switch")
+    expect(await firstReached(page, [contacts, todayCard], 'the home, after the visits')).toBe(0)
+    await expectFocusVisible(page, 'the contacts card')
+    expect(await firstReached(page, [todayCard], 'the home, after the contacts')).toBe(0)
+    await expectFocusVisible(page, 'today')
+  })
+
+  test('at 390px the home with visits does not scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ height: 844, width: 390 })
+    await login({ page, user: OWNER })
+    await setTheme(page, 'light')
+    await open(page, '/admin', ['home-screen', 'web-daily'], 'light')
+    await navHydrated(page)
+    expect(await page.evaluate(() => document.body.scrollWidth - document.body.clientWidth)).toBeLessThanOrEqual(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   })
 })

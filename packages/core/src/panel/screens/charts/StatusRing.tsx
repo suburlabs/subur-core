@@ -34,8 +34,9 @@ export function StatusRing({ counts, strings }: { counts: StatusCounts; strings:
   return (
     <div className="flex flex-wrap items-center gap-6">
       <div className="relative size-40 shrink-0">
+        {/* Hidden from assistive technology (the list beside it says the same): no keyboard stop of the chart library inside it. */}
         <ChartContainer aria-hidden className="aspect-square size-40" config={config} initialDimension={{ height: 160, width: 160 }}>
-          <PieChart margin={{ bottom: 0, left: 0, right: 0, top: 0 }}>
+          <PieChart accessibilityLayer={false} margin={{ bottom: 0, left: 0, right: 0, top: 0 }}>
             <Pie
               data={segments}
               dataKey="value"
@@ -44,6 +45,7 @@ export function StatusRing({ counts, strings }: { counts: StatusCounts; strings:
               isAnimationActive={false}
               nameKey="name"
               outerRadius={78}
+              rootTabIndex={-1}
               startAngle={90}
               stroke="var(--card)"
               strokeWidth={total === 0 || segments.length === 1 ? 0 : 2}

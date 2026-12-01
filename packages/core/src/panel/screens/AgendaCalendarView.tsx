@@ -8,7 +8,7 @@ import { addDays, noonStored, PANEL_TIMEZONE, startOfDay, todayIn } from '../dat
 import type { CalendarData, ContactRow } from '../data/types.js'
 import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
 import { Badge } from '../reui/badge.js'
-import { EventCalendar } from '../reui/event-calendar/event-calendar.js'
+import { EventCalendar, type EventCalendarRenderEventProps } from '../reui/event-calendar/event-calendar.js'
 import { EventCalendarContent } from '../reui/event-calendar/event-calendar-content.js'
 import type { CalendarEvent, CalendarView, EventCalendarInteractions } from '../reui/event-calendar/event-calendar-types.js'
 import { Frame, FrameDescription, FrameHeader, FramePanel } from '../reui/frame.js'
@@ -36,6 +36,20 @@ const subscribePhone = (onChange: () => void) => {
 }
 const isPhone = () => window.matchMedia(PHONE).matches
 const notPhone = () => false
+
+/**
+ * A follow-up's chip: the dot and the name, as the stock chip draws an all-day event. A follow-up is a whole day but is
+ * given to the calendar as a day-long timed event (see `events` below), whose stock chip would add its start time.
+ */
+function FollowUpChip({ occurrence }: EventCalendarRenderEventProps<ContactRow>): JSX.Element {
+  return (
+    <>
+      <span aria-hidden className="-me-0.5 size-1.5 shrink-0 rounded-full bg-(--ec-event-color)" data-slot="event-calendar-event-dot" />
+      <span className="truncate font-medium">{occurrence.event.title}</span>
+    </>
+  )
+}
+const renderFollowUp = (props: EventCalendarRenderEventProps<ContactRow>) => <FollowUpChip {...props} />
 
 /** The month `delta` months after `month` (`YYYY-MM`). */
 function monthAfter(month: string, delta: number): string {
@@ -86,6 +100,10 @@ export function AgendaCalendarView({
     strings,
   })
 
+  // Each follow-up spans its whole day, Madrid midnight to midnight, but is not flagged all-day: the stock month view draws
+  // all-day events in an overlay inside the week's `row`, outside every `gridcell`, which assistive technology cannot place
+  // in the grid (axe: aria-required-children). A day-long timed event is drawn inside its day's cell, and its chip
+  // (`renderFollowUp`) and its label (`calendarI18nOf`) say the day, never a time.
   const events = useMemo(
     () =>
       rows.flatMap((row): CalendarEvent<ContactRow>[] =>
@@ -93,7 +111,7 @@ export function AgendaCalendarView({
           ? []
           : [
               {
-                allDay: true,
+                allDay: false,
                 data: row,
                 end: startOfDay(PANEL_TIMEZONE, addDays(row.followUpOn, 1)),
                 id: String(row.id),
@@ -146,6 +164,7 @@ export function AgendaCalendarView({
                   interactions={INTERACTIONS}
                   locale={DATE_LOCALES[locale]}
                   onEventClick={(occurrence) => nav.go({ id: Number(occurrence.eventId) })}
+                  renderEvent={renderFollowUp}
                   onEventUpdate={(update) => {
                     const id = Number(update.event.id)
                     const from = rows.find((row) => row.id === id)?.followUpOn
@@ -163,7 +182,7 @@ export function AgendaCalendarView({
               )}
             </FramePanel>
           </Frame>
-          <p className="text-sm text-muted-foreground">{strings.calendarHint}</p>
+          <p className="text-sm text-muted-foreground">{phone ? strings.calendarHintPhone : strings.calendarHint}</p>
         </div>
 
         <Frame data-testid="calendar-undated">
@@ -186,7 +205,7 @@ export function AgendaCalendarView({
                   return (
                     <div key={row.id} role="listitem">
                       {index > 0 && <ItemSeparator />}
-                      <Item className={cn('relative px-0', nav.selectedId === row.id && 'bg-accent')} size="sm">
+                      <Item className={cn('relative px-0 has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50', nav.selectedId === row.id && 'bg-accent')} size="sm">
                         <ItemContent className="min-w-0">
                           <ItemTitle className="w-full min-w-0">
                             <a

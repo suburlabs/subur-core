@@ -173,7 +173,14 @@ export function AgendaBoardView({
           {/* Five columns side by side; narrower than that, the board scrolls sideways inside itself (on a phone, a column
               and the edge of the next). Two shared rows, so every column's header is as tall as the tallest one (the
               closed columns say more) and the cards line up. */}
-          <KanbanBoard className="grid auto-cols-[minmax(12rem,1fr)] grid-flow-col grid-rows-[auto_1fr] gap-x-4 gap-y-0 overflow-x-auto pb-1 sm:grid-cols-none @max-[640px]:auto-cols-[80%]">
+          {/* A named region the keyboard can stop on, so its sideways scroll is reachable with the arrow keys too. */}
+          <KanbanBoard
+            aria-label={fill(strings.chartScrollLabel, { title: strings.agendaViewBoard })}
+            className="grid auto-cols-[minmax(12rem,1fr)] grid-flow-col grid-rows-[auto_1fr] gap-x-4 gap-y-0 overflow-x-auto rounded-md pb-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:grid-cols-none @max-[640px]:auto-cols-[80%]"
+            data-testid="board-scroll"
+            role="region"
+            tabIndex={0}
+          >
             {CONTACT_STATUSES.map((status) => {
               const Icon = STATUS_ICONS[status]
               const titleId = `board-title-${status}`
