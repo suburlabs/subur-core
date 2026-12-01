@@ -172,6 +172,28 @@ describe('agenda board view', () => {
     expect(onChanged).toHaveBeenCalledTimes(1)
   })
 
+  it('a second move of the same card is sent only once the first has been saved, so the server keeps the latest', async () => {
+    let finish: () => void = () => {}
+    mock.setStatus.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve))).mockResolvedValue(undefined)
+    show()
+    // First move: still saving.
+    await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusQuoted)
+    // Second move of the same card shows at once, but waits for the first save; another card does not wait.
+    await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusWon)
+    expect(inColumn('won', 1)).not.toBeNull()
+    await moveThroughMenu(4, 'Contacte 4', ca.contactStatusLost)
+    await waitFor(() => expect(mock.setStatus.mock.calls).toEqual([
+      [1, 'quoted'],
+      [4, 'lost'],
+    ]))
+    // The first save lands late: only then is the second sent.
+    await act(async () => finish())
+    await waitFor(() => expect(mock.setStatus).toHaveBeenLastCalledWith(1, 'won'))
+    expect(mock.setStatus).toHaveBeenCalledTimes(3)
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(3))
+    expect(inColumn('won', 1)).not.toBeNull()
+  })
+
   it('a refusal that arrives after a newer move of the same card leaves the newer move in place', async () => {
     let refuse: (reason: unknown) => void = () => {}
     mock.setStatus.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject))).mockResolvedValueOnce(undefined)
@@ -179,20 +201,22 @@ describe('agenda board view', () => {
     // First move: still saving.
     await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusQuoted)
     expect(inColumn('quoted', 1)).not.toBeNull()
-    // Second move of the same card: saved.
+    // Second move of the same card: shown, and queued behind the first.
     await moveThroughMenu(1, 'Carla Mostra', ca.contactStatusWon)
-    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
-    expect(mock.setStatus.mock.calls).toEqual([
-      [1, 'quoted'],
-      [1, 'won'],
-    ])
-    // Then the first one is refused: it is no longer the latest, so the card stays where the latest put it.
+    expect(mock.setStatus.mock.calls).toEqual([[1, 'quoted']])
+    // Then the first one is refused: it is no longer the latest, so the card stays where the latest put it, which is
+    // then sent and saved.
     await act(async () => refuse(new PanelActionError('No permès', 403)))
     expect(inColumn('won', 1)).not.toBeNull()
     expect(inColumn('new', 1)).toBeNull()
     expect(notify.error).toHaveBeenCalledWith('No permès')
-    // And the board reloads, so the server's state is the one shown.
-    expect(onChanged).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(mock.setStatus.mock.calls).toEqual([
+      [1, 'quoted'],
+      [1, 'won'],
+    ]))
+    // And the board reloads after each, so the server's state is the one shown.
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2))
+    expect(inColumn('won', 1)).not.toBeNull()
   })
 
   it('«Desfés» on an older toast of a card moved again since does nothing but reload', async () => {

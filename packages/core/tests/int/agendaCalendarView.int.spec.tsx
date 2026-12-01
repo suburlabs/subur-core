@@ -206,10 +206,15 @@ describe('agenda calendar view', () => {
     show()
     await drop(3, '2026-01-20')
     await drop(3, '2026-01-22')
-    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    // The second drop shows at once and is sent once the first save has settled.
+    expect(dayOfEvent(3)).toBe('2026-01-22')
+    expect(mock.setFollowUp).toHaveBeenCalledTimes(1)
     await act(async () => refuse(new PanelActionError('No permès', 403)))
     expect(dayOfEvent(3)).toBe('2026-01-22')
-    expect(onChanged).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(mock.setFollowUp).toHaveBeenCalledTimes(2))
+    expect(mock.setFollowUp.mock.calls.at(-1)?.[1]).toBe('2026-01-22')
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2))
+    expect(dayOfEvent(3)).toBe('2026-01-22')
   })
 
   it('a drop on the same day saves nothing', async () => {
