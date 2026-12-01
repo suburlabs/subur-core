@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import { addDays, PANEL_TIMEZONE, startOfDay, todayIn } from '../../../../packages/core/src/panel/data/today.js'
 import { fill, panelStrings } from '../../../../packages/core/src/panel/i18n/strings.js'
 import config from '../../src/payload.config.js'
-import { demoUsers, seedPanel } from '../../scripts/panel-seed'
+import { demoContacts, demoUsers, seedPanel, statusOf } from '../../scripts/panel-seed'
 import { assertDemoDb } from '../helpers/assertDemoDb'
 import { login } from '../helpers/login'
 
@@ -88,9 +88,12 @@ test.describe('agenda views', () => {
     await expect(cardIn(column(page, 'contacted'), name)).toBeVisible()
     await page.reload()
     await expect(cardIn(column(page, 'contacted'), name)).toBeVisible()
-    await expect(column(page, 'contacted').getByTestId('board-count')).toHaveText('4')
+    // The seeded contacted ones, and this one.
+    const contacted = demoContacts.filter((contact) => statusOf(contact) === 'contacted').length + 1
+    await expect(column(page, 'contacted').getByTestId('board-count')).toHaveText(String(contacted))
   })
 
+  // The engine's toast with its action, in the browser (`engine-toast` in the core's engine/surface.ts).
   test('undoing a move from the toast puts the card back', async ({ page }) => {
     await login({ page, user: member })
     await page.goto('/admin/contacts?view=board')
