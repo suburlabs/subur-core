@@ -101,7 +101,7 @@ test.describe('panel según el rol', () => {
     await expect(page.locator('#field-plan')).toBeVisible()
   })
 
-  test('an owner sees the contracted languages on the service screen and in the home service block', async ({ page }) => {
+  test('an owner sees the contracted languages on the service screen', async ({ page }) => {
     const payload = await getPayload({ config })
     const { activeLocales } = (await payload.findGlobal({ slug: 'subscription' })) as { activeLocales: string[] }
     expect(activeLocales.length).toBeGreaterThan(0)
@@ -109,7 +109,6 @@ test.describe('panel según el rol', () => {
     await login({ page, user: clientUser })
     for (const [path, block] of [
       ['/admin/service', page.getByTestId('service-languages')],
-      ['/admin', page.getByTestId('home-service').getByTestId('home-languages')],
     ] as const) {
       await page.goto(path)
       await expect(block).toBeVisible()
@@ -122,9 +121,8 @@ test.describe('panel según el rol', () => {
     }
   })
 
-  test('a member sees no service, neither on its own screen nor on the home', async ({ page }) => {
+  test('a member sees no service screen', async ({ page }) => {
     await login({ page, user: memberUser })
-    await expect(page.getByTestId('home-service')).toHaveCount(0)
     await page.goto('/admin/service')
     await page.waitForURL(/\/admin$/)
   })

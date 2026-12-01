@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createRestActions } from '../../src/panel/client/actions.js'
 import { countNewContacts, getContactsData } from '../../src/panel/data/contacts.js'
 import { emptyContacts, emptyHome, fullContacts, fullHome, serviceFixture, teamFixture } from '../../src/panel/data/fixtures.js'
-import { getHomeData } from '../../src/panel/data/home.js'
+import { getAgendaSummary } from '../../src/panel/data/agenda.js'
+import { getHomeData, TODAY_LIMIT } from '../../src/panel/data/home.js'
 import { getServiceData } from '../../src/panel/data/service.js'
 import { getTeamData } from '../../src/panel/data/team.js'
 import type { ContactStatus, HomeData } from '../../src/panel/data/types.js'
@@ -152,7 +153,7 @@ describe('follow-up days', () => {
     const dueToday = await makeContact({ followUpOn: '2026-01-15T12:00:00.000Z', status: 'contacted' })
     const dueBare = await makeContact({ followUpOn: '2026-01-15T00:00:00.000Z', status: 'quoted' })
     const overdue = await makeContact({ followUpOn: '2026-01-10T12:00:00.000Z', status: 'contacted' })
-    const home = await getHomeData(ctxOf(owner, WINTER_NOON), OPTIONS)
+    const home = await getHomeData(ctxOf(owner, WINTER_NOON))
     const ids = home.today.map((c) => c.id)
     expect(ids).toEqual(expect.arrayContaining([dueToday.id, dueBare.id, overdue.id]))
   })
@@ -160,7 +161,7 @@ describe('follow-up days', () => {
   it('a follow-up for tomorrow is not due', async () => {
     const tomorrow = await makeContact({ followUpOn: '2026-01-16T12:00:00.000Z', status: 'contacted' })
     const tomorrowBare = await makeContact({ followUpOn: '2026-01-16T00:00:00.000Z', status: 'contacted' })
-    const home = await getHomeData(ctxOf(owner, WINTER_NOON), OPTIONS)
+    const home = await getHomeData(ctxOf(owner, WINTER_NOON))
     const ids = home.today.map((c) => c.id)
     expect(ids).not.toContain(tomorrow.id)
     expect(ids).not.toContain(tomorrowBare.id)
@@ -171,7 +172,7 @@ describe('follow-up days', () => {
     const second = await makeContact({ followUpOn: '2026-07-02T12:00:00.000Z', status: 'contacted' })
     const third = await makeContact({ followUpOn: '2026-07-03T12:00:00.000Z', status: 'contacted' })
     const secondBare = await makeContact({ followUpOn: '2026-07-02T00:00:00.000Z', status: 'contacted' })
-    const home = await getHomeData(ctxOf(owner, SUMMER_LATE), OPTIONS)
+    const home = await getHomeData(ctxOf(owner, SUMMER_LATE))
     const ids = home.today.map((c) => c.id)
     expect(ids).toEqual(expect.arrayContaining([first.id, second.id, secondBare.id]))
     expect(ids).not.toContain(third.id)
@@ -179,14 +180,14 @@ describe('follow-up days', () => {
 
   it('one hour earlier, on the evening of the 1st, the 2nd is not due yet', async () => {
     const second = await makeContact({ followUpOn: '2026-07-02T12:00:00.000Z', status: 'contacted' })
-    const home = await getHomeData(ctxOf(owner, new Date('2026-07-01T21:30:00Z')), OPTIONS) // 23:30 in Madrid
+    const home = await getHomeData(ctxOf(owner, new Date('2026-07-01T21:30:00Z'))) // 23:30 in Madrid
     expect(home.today.map((c) => c.id)).not.toContain(second.id)
   })
 
   it('a closed contact with a follow-up due is not in today, a new one always is', async () => {
     const won = await makeContact({ followUpOn: '2026-01-10T12:00:00.000Z', status: 'won' })
     const fresh = await makeContact({ status: 'new' })
-    const ids = (await getHomeData(ctxOf(owner, WINTER_NOON), OPTIONS)).today.map((c) => c.id)
+    const ids = (await getHomeData(ctxOf(owner, WINTER_NOON))).today.map((c) => c.id)
     expect(ids).not.toContain(won.id)
     expect(ids).toContain(fresh.id)
   })
@@ -380,31 +381,60 @@ describe('sidebar badge', () => {
 })
 
 describe('home data', () => {
-  it('reports visits as not connected, never as a number', async () => {
-    const home = await getHomeData(ownerCtx, OPTIONS)
-    expect(home.figures.visits).toEqual({ connected: false })
+  it('the home carries the web figures and no service card', async () => {
+    const home = await getHomeData(ownerCtx)
+    expect(Object.keys(home).sort()).toEqual(['activity', 'byStatus', 'contacts', 'recentPages', 'today', 'todayTotal', 'userName', 'web'])
+    expect(home.web).toEqual({ state: 'disconnected' }) // the fixture app is not the demo
+    expect(home.byStatus).toEqual({
+      contacted: expect.any(Number),
+      lost: expect.any(Number),
+      new: expect.any(Number),
+      quoted: expect.any(Number),
+      won: expect.any(Number),
+    })
   })
 
-  it('figures count what is there now and the last 7 days', async () => {
-    const now = new Date('2026-05-20T10:00:00Z')
-    const base = await getHomeData(ctxOf(owner, now), OPTIONS)
-    const baseWeek = (await getHomeData(ctxOf(owner, new Date(Date.now() + 8 * 24 * 3600 * 1000)), OPTIONS)).figures.received7d
-    await makeContact({ status: 'new' })
-    await makeContact({ status: 'quoted' })
-    const home: HomeData = await getHomeData(ctxOf(owner, new Date()), OPTIONS)
-    expect(home.figures.todo).toBe(base.figures.todo + 1)
-    expect(home.figures.active).toBe(base.figures.active + 1)
-    expect(home.figures.received7d).toBeGreaterThanOrEqual(2)
-    expect(baseWeek).toBe(0) // contacts created before the window are not counted
+  it('reads the team once per home, for the rows of today and the activity alike', async () => {
+    const find = vi.spyOn(payload, 'find')
+    try {
+      await getHomeData(ownerCtx)
+      // The team and the superadmins: one read of the people.
+      expect(find.mock.calls.filter(([args]) => args.collection === 'users')).toHaveLength(2)
+    } finally {
+      find.mockRestore()
+    }
   })
 
-  it('lists the latest contacts, newest first, and the recently edited pages with the admin route from the config', async () => {
+  it('counts every contact due today, past the rows the list carries', async () => {
+    const before = await getHomeData(ownerCtx)
+    expect(before.todayTotal).toBeGreaterThanOrEqual(before.today.length)
+    const added = Math.max(0, TODAY_LIMIT - before.todayTotal) + 3
+    for (let i = 0; i < added; i++) await makeContact({ status: 'new' })
+    const home = await getHomeData(ownerCtx)
+    expect(home.today).toHaveLength(TODAY_LIMIT)
+    expect(home.todayTotal).toBe(before.todayTotal + added)
+    expect(home.todayTotal).toBeGreaterThan(TODAY_LIMIT)
+  })
+
+  it('counts what is there now and the last 28 days', async () => {
+    const base = await getHomeData(ownerCtx)
+    const later = await getHomeData(ctxOf(owner, new Date(Date.now() + 30 * 24 * 3600 * 1000)))
+    const mine = await makeContact({ channel: 'form', status: 'new' })
+    await makeContact({ channel: 'phone', status: 'quoted' })
+    const home: HomeData = await getHomeData(ctxOf(owner, new Date()))
+    expect(home.contacts.todo).toBe(base.contacts.todo + 1)
+    expect(home.byStatus.new).toBe(base.byStatus.new + 1)
+    expect(home.byStatus.quoted).toBe(base.byStatus.quoted + 1)
+    expect(home.contacts.received28d).toBe(base.contacts.received28d + 2)
+    expect(home.contacts.viaForm28d).toBe(base.contacts.viaForm28d + 1)
+    expect(later.contacts.received28d).toBe(0) // contacts created before the window are not counted
+    expect(home.activity.some((item) => item.contactId === mine.id && item.kind === 'arrived')).toBe(true)
+  })
+
+  it('lists the recently edited pages with the admin route from the config', async () => {
     const page = await payload.create({ collection: 'pages', data: { layout: [{ blockType: 'note', text: 'x', title: 'x' }], slug: `${PREFIX}page`, title: `${PREFIX}Pàgina` }, draft: false })
     try {
-      const last = await makeContact({ name: `${PREFIX}latest` })
-      const home = await getHomeData(ownerCtx, OPTIONS)
-      expect(home.latestContacts[0]?.id).toBe(last.id)
-      expect(home.latestContacts.length).toBeLessThanOrEqual(5)
+      const home = await getHomeData(ownerCtx)
       const route = payload.config.routes.admin
       const found = home.recentPages.find((p) => p.id === page.id)
       expect(found?.href).toBe(`${route === '/' ? '' : route}/collections/pages/${page.id}`)
@@ -414,25 +444,80 @@ describe('home data', () => {
   })
 
   it('userName is the caller\'s own name, or empty when there is none, never the email', async () => {
-    expect((await getHomeData(ownerCtx, OPTIONS)).userName).toBe('Olga Prova')
-    const home = await getHomeData(ctxOf(unnamed), OPTIONS)
+    expect((await getHomeData(ownerCtx)).userName).toBe('Olga Prova')
+    const home = await getHomeData(ctxOf(unnamed))
     expect(home.userName).toBe('')
     expect(JSON.stringify(home)).not.toContain(unnamed.email)
-    expect((await getHomeData({ ...ctxOf(owner), user: { ...ownerCtx.user, name: '   ' } }, OPTIONS)).userName).toBe('')
+    expect((await getHomeData({ ...ctxOf(owner), user: { ...ownerCtx.user, name: '   ' } })).userName).toBe('')
   })
 
-  it('an owner and a superadmin get the service block with only the contract figures', async () => {
-    for (const ctx of [ownerCtx, superCtx]) {
-      const { service } = await getHomeData(ctx, OPTIONS)
-      expect(service && Object.keys(service).sort()).toEqual(['activeLocales', 'plan', 'supportEmail'])
-      expect(service?.supportEmail).toBe(OPTIONS.supportEmail)
-    }
+  it('names the people in the activity and never exposes an email', async () => {
+    const mover = await makeContact({ name: `${PREFIX}moved` })
+    await payload.update({ collection: 'contacts', data: { status: 'contacted' }, id: mover.id, overrideAccess: false, user: asUser(owner) })
+    const home = await getHomeData(ownerCtx)
+    const moved = home.activity.find((item) => item.kind === 'moved' && item.contactId === mover.id)
+    expect(moved).toMatchObject({ by: 'Olga Prova', contactName: `${PREFIX}moved`, from: 'new', to: 'contacted' })
+    expect(JSON.stringify(home.activity)).not.toContain('@')
+  })
+})
+
+describe('home data: windows and names', () => {
+  it('counts the 28 Madrid calendar days ending today, not a rolling 28 x 24 hours', async () => {
+    const now = new Date('2026-06-10T10:00:00Z') // Madrid summer: the window starts on 2026-05-14 at 22:00Z the day before
+    const base = await getHomeData(ctxOf(owner, now))
+    await makeContact({ channel: 'form', createdAt: '2026-05-13T21:30:00.000Z' } as never) // 23:30 on the 13th in Madrid: outside
+    await makeContact({ channel: 'form', createdAt: '2026-05-13T22:30:00.000Z' } as never) // 00:30 on the 14th in Madrid: inside
+    const home = await getHomeData(ctxOf(owner, now))
+    expect(home.contacts.received28d).toBe(base.contacts.received28d + 1)
+    expect(home.contacts.viaForm28d).toBe(base.contacts.viaForm28d + 1)
   })
 
-  it('a member gets no service block and cannot read service data', async () => {
-    const home = await getHomeData(memberCtx, OPTIONS)
-    expect(home.service).toBeNull()
-    await expect(getServiceData(memberCtx, OPTIONS)).rejects.toThrow()
+  it('gives null, never an empty string, for the person of an activity line who has no name', async () => {
+    const contact = await makeContact({ name: `${PREFIX}by-nameless` })
+    await payload.update({ collection: 'contacts', data: { status: 'contacted' }, id: contact.id, overrideAccess: false, user: asUser(unnamed) })
+    const item = (await getHomeData(ownerCtx)).activity.find((a) => a.kind === 'moved' && a.contactId === contact.id)
+    expect(item).toBeDefined()
+    expect(item?.by).toBeNull()
+  })
+})
+
+describe('agenda summary data', () => {
+  it('reads with the caller\'s access: the member gets the counts and the weekly total, a caller without access gets nothing', async () => {
+    const now = new Date()
+    const base = await getAgendaSummary(ctxOf(member, now))
+    await makeContact({ status: 'new' })
+    await makeContact({ status: 'quoted' })
+    await makeContact({ status: 'quoted' })
+    const summary = await getAgendaSummary(ctxOf(member, now))
+    expect(summary.byStatus.new).toBe(base.byStatus.new + 1)
+    expect(summary.byStatus.quoted).toBe(base.byStatus.quoted + 2)
+    expect(summary.figures.todo).toBe(summary.byStatus.new)
+    expect(summary.weekly).toHaveLength(12)
+    expect(summary.weekly.at(-1)?.inProgress).toBe(true)
+    expect(summary.weekly.reduce((sum, w) => sum + w.count, 0)).toBe(base.weekly.reduce((sum, w) => sum + w.count, 0) + 3)
+    expect(summary.byChannel.phone).toBe(base.byChannel.phone + 3)
+    expect(JSON.stringify(summary)).not.toContain('@')
+    const stranger = { ...ctxOf(member, now), user: { ...ctxOf(member).user, role: 'visitor' as never } }
+    await expect(getAgendaSummary(stranger)).rejects.toThrow()
+  })
+
+  it('a move undone at once leaves the figures, the activity and the waiting time as they were', async () => {
+    const contact = await makeContact({ channel: 'form', status: 'new' }, member)
+    const moveAs = (status: ContactStatus) =>
+      payload.update({ collection: 'contacts', data: { status }, id: contact.id, overrideAccess: false, user: asUser(member) })
+    const rowOf = async () => (await query(ownerCtx, { query: contact.name ?? '' })).rows[0]
+    const before = await getAgendaSummary(ctxOf(member))
+    const waitingBefore = (await rowOf())?.waitingSince
+
+    await moveAs('won')
+    const moved = await getAgendaSummary(ctxOf(member))
+    expect(moved.funnel.won).toBe(before.funnel.won + 1)
+    expect(moved.response.answered).toBe(before.response.answered + 1)
+    expect(moved.activity[0]).toMatchObject({ contactId: contact.id, kind: 'moved', to: 'won' })
+
+    await moveAs('new')
+    expect(await getAgendaSummary(ctxOf(member))).toEqual(before)
+    expect((await rowOf())?.waitingSince).toBe(waitingBefore)
   })
 })
 

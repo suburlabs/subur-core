@@ -94,6 +94,7 @@ function nullWhenUnavailable(error: unknown): null {
 export async function getContactsData(
   ctx: PanelContext,
   q: { page: number; query: string; selectedId?: number; tab: ContactsTab },
+  peopleRead: Promise<People> = readPeople(ctx.payload),
 ): Promise<ContactsData> {
   const access = { overrideAccess: false, user: callerOf(ctx) } as const
   const count = async (tab: ContactsTab) =>
@@ -111,7 +112,7 @@ export async function getContactsData(
     })
 
   const [people, requested, todo, active, closed, all, selected] = await Promise.all([
-    readPeople(ctx.payload),
+    peopleRead,
     listPage(Math.max(1, Math.floor(q.page) || 1)),
     count('todo'),
     count('active'),

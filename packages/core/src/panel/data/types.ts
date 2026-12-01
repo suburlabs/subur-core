@@ -44,14 +44,85 @@ export type ContactsData = {
   totalPages: number
 }
 
+/** A figure and the same figure for the period before; null when there is nothing to compare with. */
+export type Trend = { current: number; previous: number | null }
+
+export type StatusCounts = Record<ContactStatus, number>
+
+/** One thing that happened to a contact. `by` and `contactName` are names to show, never emails; null when unknown. */
+export type ActivityItem =
+  | { at: string; by: string | null; channel: ContactChannel; contactId: number; contactName: string | null; kind: 'arrived' }
+  | { at: string; by: string | null; contactId: number; contactName: string | null; from: ContactStatus; kind: 'moved'; to: ContactStatus }
+
+/** The visits of the website. `disconnected`: no source is connected (never a zero); `unavailable`: there is one and it failed. */
+export type WebFigures =
+  | { state: 'disconnected' }
+  | { state: 'unavailable' }
+  | {
+      /** Percent, 0 to 100. */
+      bounceRate: Trend
+      /** The visitors of each Madrid calendar day of the period (`YYYY-MM-DD`), oldest first, one entry per day. */
+      daily: { day: string; visitors: number }[]
+      /** The last day of `daily` is today in Madrid, so it is still being counted. Set by the reader, not the source. */
+      lastDayInProgress: boolean
+      pageviews: Trend
+      periodDays: 28
+      /** Generated figures of the demo, not measured ones. */
+      sample: boolean
+      state: 'ok'
+      visitors: Trend
+    }
+
+export type AgendaSummary = {
+  activity: ActivityItem[]
+  byChannel: Record<ContactChannel, number>
+  byStatus: StatusCounts
+  figures: {
+    active: number
+    oldestTodoDay: string | null
+    /** Always compared: the seven days before are counted even when they are empty. */
+    received7d: { current: number; previous: number }
+    todo: number
+    won90d: { closed: number; won: number }
+  }
+  /** Null below SANKEY_MIN contacts in the period. */
+  flows: { channel: ContactChannel; count: number; status: ContactStatus }[] | null
+  response: { answered: number; medianHours: number | null; unanswered: number; withinDay: number }
+  /** Contacts received in the last SUMMARY_WEEKS weeks, by the furthest stage each one reached. */
+  funnel: { contacted: number; quoted: number; received: number; won: number }
+  weekly: { count: number; inProgress: boolean; weekStart: string }[]
+}
+
+/**
+ * The agenda's board (decision P): every open contact, and in the won and lost columns only those closed in the last
+ * `closedWindowDays` days by their history. Above BOARD_LIMIT cards the most recent ones, with `truncated`.
+ */
+export type BoardData = { closedWindowDays: 90; columns: Record<ContactStatus, ContactRow[]>; team: TeamRef[]; truncated: boolean }
+
+/**
+ * The agenda's calendar for `month` (`YYYY-MM`): `events`, the open contacts with a follow-up inside the visible grid
+ * (Monday to Sunday, six weeks); `undated`, the most recent open contacts without one. A closed contact is in neither.
+ */
+export type CalendarData = {
+  events: ContactRow[]
+  month: string
+  /** The most recent UNDATED_LIMIT open contacts without a follow-up. */
+  undated: ContactRow[]
+  /** Every open contact without a follow-up, the ones past the limit included. */
+  undatedTotal: number
+}
+
 export type HomeData = {
-  figures: { active: number; received7d: number; todo: number; visits: { connected: false } }
-  latestContacts: ContactRow[]
+  activity: ActivityItem[]
+  byStatus: StatusCounts
+  contacts: { received28d: number; todo: number; viaForm28d: number }
   recentPages: { href: string; id: number; title: string; updatedAt: string }[]
-  /** Null for members. */
-  service: { activeLocales: string[]; plan: 'starter' | 'business'; supportEmail: string } | null
+  /** The first TODAY_LIMIT contacts due today, oldest first. */
   today: ContactRow[]
+  /** Every contact due today, the ones past the limit included. */
+  todayTotal: number
   userName: string
+  web: WebFigures
 }
 
 export type ServiceData = {

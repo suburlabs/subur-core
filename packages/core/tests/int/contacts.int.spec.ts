@@ -1,9 +1,11 @@
 // @vitest-environment node
 // Signing in issues a JWT: under jsdom the token library rejects the claims object (see teamAccess.int.spec.ts).
 import config from '../fixtures/app/src/payload.config.js'
+import { sql } from '@payloadcms/db-postgres'
 import { APIError, getPayload, handleEndpoints, type Payload, ValidationError } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { REVERT_WINDOW_MS } from '../../src/collections/Contacts/hooks/recordHistory.js'
 import { paragraph, richText } from '../../src/seed/helpers.js'
 import { panelStrings } from '../../src/panel/i18n/strings.js'
 import type { Contact, Form, FormSubmission, User } from '../../src/types/subur-types.js'
@@ -229,6 +231,88 @@ describe('contact rules', () => {
       ['new', 'contacted', member.id],
       ['contacted', 'quoted', owner.id],
     ])
+  })
+
+  describe('a move reverted at once by the same person leaves no trace', () => {
+    const lines = (doc: Contact) => (doc.history ?? []).map((h) => [h.from ?? null, h.to, idOf(h.by) ?? null])
+    /** Moves the last history line `ms` into the past, as if it had been written then. */
+    const age = async (doc: Contact, ms: number) => {
+      const last = doc.history!.at(-1)!
+      await payload.db.drizzle.execute(sql`UPDATE contacts_history SET at = ${new Date(Date.parse(last.at) - ms).toISOString()} WHERE id = ${last.id!}`)
+      return reload(doc.id)
+    }
+
+    it('within the window the reverse of the last move removes it: the history is the one before the move', async () => {
+      expect(REVERT_WINDOW_MS).toBe(2 * 60_000)
+      const created = await createAs(member, { name: 'Ada Prova' })
+      const moved = await updateAs(member, created.id, { status: 'won' })
+      expect(lines(moved)).toEqual([
+        [null, 'new', member.id],
+        ['new', 'won', member.id],
+      ])
+      // Just inside the window.
+      await age(moved, REVERT_WINDOW_MS - 5_000)
+      const undone = await updateAs(member, created.id, { status: 'new' })
+      expect(undone.status).toBe('new')
+      expect(undone.history).toEqual(created.history)
+      expect(await reload(created.id)).toMatchObject({ history: created.history, status: 'new' })
+    })
+
+    it('a reverse by someone else is a new move, and so is one after the window', async () => {
+      const byOther = await createAs(member, { name: 'Ada Prova' })
+      await updateAs(member, byOther.id, { status: 'contacted' })
+      expect(lines(await updateAs(owner, byOther.id, { status: 'new' }))).toEqual([
+        [null, 'new', member.id],
+        ['new', 'contacted', member.id],
+        ['contacted', 'new', owner.id],
+      ])
+
+      const late = await createAs(member, { name: 'Ada Prova' })
+      await age(await updateAs(member, late.id, { status: 'contacted' }), REVERT_WINDOW_MS + 5_000)
+      expect(lines(await updateAs(member, late.id, { status: 'new' }))).toEqual([
+        [null, 'new', member.id],
+        ['new', 'contacted', member.id],
+        ['contacted', 'new', member.id],
+      ])
+    })
+
+    it('only the last move is reverted, and only by its exact reverse', async () => {
+      const created = await createAs(member, { name: 'Ada Prova' })
+      const first = await updateAs(member, created.id, { status: 'contacted' })
+      await updateAs(member, created.id, { status: 'quoted' })
+      // quoted -> new does not reverse contacted -> quoted.
+      const other = await createAs(member, { name: 'Ada Prova' })
+      await updateAs(member, other.id, { status: 'contacted' })
+      await updateAs(member, other.id, { status: 'quoted' })
+      expect(lines(await updateAs(member, other.id, { status: 'new' }))).toHaveLength(4)
+
+      const undone = await updateAs(member, created.id, { status: 'contacted' })
+      expect(undone.history).toEqual(first.history)
+      // A second reverse is the reverse of the line now last.
+      expect((await updateAs(member, created.id, { status: 'new' })).history).toEqual(created.history)
+    })
+
+    it('never removes the first line of a history', async () => {
+      // A history whose only line is a move, as an upgrade can leave it: reversing it still appends.
+      const created = await createAs(member, { name: 'Ada Prova', status: 'contacted' })
+      await payload.db.drizzle.execute(sql`UPDATE contacts_history SET "from" = 'new' WHERE id = ${created.history![0]!.id!}`)
+      expect(lines(await reload(created.id))).toEqual([['new', 'contacted', member.id]])
+      expect(lines(await updateAs(member, created.id, { status: 'new' }))).toEqual([
+        ['new', 'contacted', member.id],
+        ['contacted', 'new', member.id],
+      ])
+    })
+
+    it('a change made without a user is never taken for a reverse', async () => {
+      const created = await createAs(member, { name: 'Ada Prova' })
+      await payload.update({ collection: 'contacts', data: { status: 'contacted' }, id: created.id })
+      const back = await payload.update({ collection: 'contacts', data: { status: 'new' }, depth: 0, id: created.id })
+      expect(lines(back)).toEqual([
+        [null, 'new', member.id],
+        ['new', 'contacted', null],
+        ['contacted', 'new', null],
+      ])
+    })
   })
 
   it('clients cannot write history, notes or submission directly', async () => {

@@ -6,7 +6,8 @@ import { type JSX, useId, useMemo, useRef, useState } from 'react'
 
 import { createRestActions, messageOf, type TeamActions } from '../client/actions.js'
 import type { InviteResult, TeamData } from '../data/types.js'
-import { fill, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import {
   AlertDialog,

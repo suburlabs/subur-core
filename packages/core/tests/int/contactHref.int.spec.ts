@@ -9,7 +9,33 @@ vi.mock('../../src/components/CookiePreferencesTrigger/index.js', () => ({ Cooki
 import { Contact } from '../../src/blocks/Contact/Component.js'
 import { CtaBand } from '../../src/blocks/CtaBand/Component.js'
 import { Footer } from '../../src/Footer/Component.js'
+import { agendaHref, type AgendaState } from '../../src/panel/screens/contactFormat.js'
+import { contactsQueryOf } from '../../src/panel/views/ContactsView.js'
 import { mailtoHref, telHref } from '../../src/utilities/contactHref.js'
+
+describe("the agenda's address", () => {
+  it('reads the view from the address and keeps tab for the list', () => {
+    expect(contactsQueryOf({ view: 'board', tab: 'active' })).toMatchObject({ tab: 'active', view: 'board' })
+    expect(contactsQueryOf({ view: 'nope' }).view).toBe('list')
+    expect(contactsQueryOf({}).view).toBe('list')
+    for (const view of ['summary', 'list', 'board', 'calendar'] as const) expect(contactsQueryOf({ view }).view).toBe(view)
+  })
+
+  it('reads a calendar month and drops a malformed one', () => {
+    expect(contactsQueryOf({ month: '2026-12' }).month).toBe('2026-12')
+    expect(contactsQueryOf({ month: '2026-13' }).month).toBeNull()
+    expect(contactsQueryOf({}).month).toBeNull()
+  })
+
+  it('writes the view only when it is not the list, the default', () => {
+    const state: AgendaState = { id: null, month: null, page: 1, query: '', tab: 'todo', view: 'list' }
+    expect(agendaHref('/admin/contacts', state)).toBe('/admin/contacts?tab=todo')
+    expect(agendaHref('/admin/contacts', { ...state, view: 'summary' })).toBe('/admin/contacts?tab=todo&view=summary')
+    expect(agendaHref('/admin/contacts', { ...state, id: 12, month: '2026-12', view: 'calendar' })).toBe(
+      '/admin/contacts?tab=todo&view=calendar&month=2026-12&id=12',
+    )
+  })
+})
 
 describe('telHref i mailtoHref', () => {
   it('amb valor, l\'enllaç net', () => {

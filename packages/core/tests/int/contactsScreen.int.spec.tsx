@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
 import { type ContactActions, PanelActionError } from '../../src/panel/client/actions.js'
-import { emptyContacts, fullContacts } from '../../src/panel/data/fixtures.js'
+import { emptyContacts, fullBoard, fullCalendar, fullContacts, fullSummary } from '../../src/panel/data/fixtures.js'
 import type { ContactDetail, ContactsData, ContactsTab } from '../../src/panel/data/types.js'
 import { panelStrings } from '../../src/panel/i18n/strings.js'
+import type { AgendaView } from '../../src/panel/screens/contactFormat.js'
 import { ContactsScreen } from '../../src/panel/screens/ContactsScreen.js'
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
@@ -37,7 +38,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 const show = (data: ContactsData = fullContacts) =>
-  render(<ContactsScreen actions={mock} data={data} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+  render(<ContactsScreen actions={mock} data={data} locale="ca" now={NOW} onChanged={onChanged} strings={ca} view="list" />)
 
 const selected = fullContacts.selected as ContactDetail
 const withSelected = (rest: Partial<ContactDetail>): ContactsData => ({ ...fullContacts, selected: { ...selected, ...rest } })
@@ -231,14 +232,14 @@ describe('contacts screen', () => {
     fireEvent.change(box(), { target: { value: 'ad' } })
     expect(box().value).toBe('ad')
     // A navigation without a search (a contact just created, or Back to the plain list) clears the box.
-    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: '' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: '' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} view="list" />)
     expect(box().value).toBe('')
     // Forward to the search brings its term back.
-    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: 'ada' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: 'ada' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} view="list" />)
     expect(box().value).toBe('ada')
     // Typing is kept while the URL does not change.
     fireEvent.change(box(), { target: { value: 'adam' } })
-    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: 'ada' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} />)
+    view.rerender(<ContactsScreen actions={mock} data={{ ...fullContacts, query: 'ada' }} locale="ca" now={NOW} onChanged={onChanged} strings={ca} view="list" />)
     expect(box().value).toBe('adam')
   })
 
@@ -313,5 +314,118 @@ describe('contacts screen', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(mock.create).toHaveBeenCalledWith({ channel: 'phone', name: 'Dani Inventat' })
     expect(router.push).toHaveBeenLastCalledWith('/admin/contacts?tab=todo&id=99')
+  })
+})
+
+describe('agenda views', () => {
+  const showView = (view: AgendaView, data: ContactsData = fullContacts) =>
+    render(
+      <ContactsScreen
+        actions={mock}
+        board={view === 'board' ? fullBoard : undefined}
+        calendar={view === 'calendar' ? fullCalendar : undefined}
+        data={data}
+        locale="ca"
+        now={NOW}
+        onChanged={onChanged}
+        strings={ca}
+        summary={fullSummary}
+        view={view}
+      />,
+    )
+  const views = () => within(screen.getByRole('navigation', { name: ca.agendaViewsLabel }))
+
+  it('offers the four views and marks the current one', async () => {
+    showView('summary', { ...fullContacts, selected: null, tab: 'active' })
+    await screen.findByTestId('agenda-summary')
+    const links = views().getAllByRole('link')
+    expect(links.map((link) => link.textContent)).toEqual([ca.agendaViewSummary, ca.agendaViewList, ca.agendaViewBoard, ca.agendaViewCalendar])
+    const current = links.filter((link) => link.getAttribute('aria-current') === 'page')
+    expect(current.map((link) => link.textContent)).toEqual([ca.agendaViewSummary])
+    // The list's filter travels with the views; the list itself is written without `view`, its default.
+    expect(views().getByRole('link', { name: ca.agendaViewList }).getAttribute('href')).toBe('/admin/contacts?tab=active')
+    expect(views().getByRole('link', { name: ca.agendaViewBoard }).getAttribute('href')).toBe('/admin/contacts?tab=active&view=board')
+    // The views sit in the screen's header, beside the new contact button.
+    const header = screen.getByTestId('contacts-screen').querySelector(':scope > header') as HTMLElement
+    expect(within(header).getByRole('navigation', { name: ca.agendaViewsLabel })).toBeTruthy()
+  })
+
+  it('the summary replaces the list, and the list is the default view', async () => {
+    showView('summary')
+    expect(await screen.findByTestId('agenda-summary')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: ca.contactsListLabel })).toBeNull()
+    expect(screen.queryByTestId('contact-row-1')).toBeNull()
+    cleanup()
+
+    showView('list')
+    expect(screen.queryByTestId('agenda-summary')).toBeNull()
+    expect(screen.getByTestId('contact-row-1')).toBeTruthy()
+    expect(views().getByRole('link', { name: ca.agendaViewList }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('the board and the calendar replace the list and its figures, each in its own region', async () => {
+    for (const [view, testId] of [
+      ['board', 'agenda-board'],
+      ['calendar', 'agenda-calendar'],
+    ] as const) {
+      showView(view)
+      // The view's code loads on demand; the calendar's is large.
+      expect(await screen.findByTestId(testId, {}, { timeout: 10_000 })).toBeTruthy()
+      expect(screen.queryByRole('region', { name: ca.contactsListLabel })).toBeNull()
+      expect(screen.queryByRole('region', { name: ca.contactsFiguresLabel })).toBeNull()
+      expect(screen.getByRole('region', { name: view === 'board' ? ca.agendaViewBoard : ca.agendaViewCalendar })).toBeTruthy()
+      // The open contact stays open beside the view.
+      expect(screen.getByTestId('contact-detail')).toBeTruthy()
+      cleanup()
+    }
+  })
+
+  it('a view whose data did not come shows the list', () => {
+    render(<ContactsScreen actions={mock} data={fullContacts} locale="ca" now={NOW} onChanged={onChanged} strings={ca} view="board" />)
+    expect(screen.getByTestId('contact-row-1')).toBeTruthy()
+    expect(screen.getByRole('region', { name: ca.agendaViewList })).toBeTruthy()
+  })
+
+  it('a card on the board opens its contact, and the calendar keeps its month in every address', async () => {
+    showView('board', { ...fullContacts, selected: null })
+    fireEvent.click(within(await screen.findByTestId('board-card-4', {}, { timeout: 10_000 })).getByRole('link', { name: 'Contacte 4' }))
+    expect(router.push).toHaveBeenCalledWith('/admin/contacts?tab=all&view=board&id=4')
+    cleanup()
+
+    showView('calendar', { ...fullContacts, selected: null })
+    await screen.findByTestId('agenda-calendar', {}, { timeout: 10_000 })
+    expect(views().getByRole('link', { name: ca.agendaViewBoard }).getAttribute('href')).toBe('/admin/contacts?tab=all&view=board&month=2026-01')
+    fireEvent.click(within(screen.getByTestId('calendar-undated')).getByRole('link', { name: 'Contacte 4' }))
+    expect(router.push).toHaveBeenLastCalledWith('/admin/contacts?tab=all&view=calendar&month=2026-01&id=4')
+  })
+
+  it('deleting the open contact from the board leaves the focus on the view, not on the page', async () => {
+    showView('board')
+    await screen.findByTestId('agenda-board', {}, { timeout: 10_000 })
+    fireEvent.click(screen.getByRole('button', { name: ca.contactDelete }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.contactDelete }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: ca.agendaViewBoard }))
+  })
+
+  it('the open contact shows beside the summary too', async () => {
+    showView('summary')
+    expect(await screen.findByTestId('agenda-summary')).toBeTruthy()
+    expect(screen.getByTestId('contact-detail')).toBeTruthy()
+  })
+
+  it('deleting the open contact from the summary leaves the focus on the view, not on the page', async () => {
+    showView('summary')
+    await screen.findByTestId('agenda-summary')
+    fireEvent.click(screen.getByRole('button', { name: ca.contactDelete }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.contactDelete }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(mock.remove).toHaveBeenCalledWith(3)
+    expect(router.push).toHaveBeenCalledWith('/admin/contacts?tab=all&view=summary')
+    // No list in this view: the focus falls back to the view's own region, named after the view.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: ca.agendaViewSummary }))
+    expect(document.activeElement).not.toBe(document.body)
   })
 })

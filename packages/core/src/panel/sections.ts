@@ -22,6 +22,12 @@ export type ResolvedSection = PanelSection & { locked: boolean }
 const ALL: readonly PanelRole[] = ['admin', 'member', 'superadmin']
 const MANAGERS: readonly PanelRole[] = ['admin', 'superadmin']
 const OPERATOR: readonly PanelRole[] = ['superadmin']
+const TEAM: readonly PanelRole[] = ['admin', 'member']
+
+/** «El meu compte», the panel's own account screen, for owners and members. */
+export const OWN_ACCOUNT_HREF = '/admin/me'
+/** The engine's account screen, which the superadmin keeps. */
+export const ENGINE_ACCOUNT_HREF = '/admin/account'
 
 export const BASE_SECTIONS: readonly PanelSection[] = [
   { group: 'main', href: '/admin', icon: 'home', id: 'home', labelKey: 'navHome', roles: ALL },
@@ -35,7 +41,9 @@ export const BASE_SECTIONS: readonly PanelSection[] = [
   { group: 'operator', href: '/admin/globals/subscription', icon: 'credit-card', id: 'subscription', labelKey: 'navSubscription', roles: OPERATOR },
   { group: 'operator', href: '/admin/collections/redirects', icon: 'corner-up-right', id: 'redirects', labelKey: 'navRedirects', roles: OPERATOR },
   { group: 'operator', href: '/admin/collections/form-submissions', icon: 'inbox', id: 'submissions', labelKey: 'navSubmissions', roles: OPERATOR },
-  { group: 'account', href: '/admin/account', icon: 'user', id: 'account', labelKey: 'navAccount', roles: ALL },
+  // One `account` per role: owners and members get the own screen, the superadmin the engine's.
+  { group: 'account', href: OWN_ACCOUNT_HREF, icon: 'user', id: 'account', labelKey: 'navAccount', roles: TEAM },
+  { group: 'account', href: ENGINE_ACCOUNT_HREF, icon: 'user', id: 'account', labelKey: 'navAccount', roles: OPERATOR },
   { group: 'account', href: '/admin/team', icon: 'users-round', id: 'team', labelKey: 'navTeam', roles: MANAGERS },
 ]
 

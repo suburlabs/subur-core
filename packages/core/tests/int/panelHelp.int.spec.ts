@@ -1,4 +1,4 @@
-// core/packages/core/tests/int/panelHelp.int.spec.ts — the Help screen: six short guides in every language, true to the
+// core/packages/core/tests/int/panelHelp.int.spec.ts — the Help screen: seven short guides in every language, true to the
 // screens they describe, and the page that explains how every figure in the panel is counted.
 import { ca as engineCa } from '@payloadcms/translations/languages/ca'
 import { en as engineEn } from '@payloadcms/translations/languages/en'
@@ -12,8 +12,10 @@ import { Media } from '../../src/collections/Media.js'
 import { buildSuburConfig } from '../../src/config/index.js'
 import { createPages } from '../../src/config/pages.js'
 import { adminTranslations } from '../../src/i18n/adminTranslations.js'
+import { BOARD_CLOSED_DAYS, SUMMARY_WEEKS, UNDATED_LIMIT } from '../../src/panel/data/constants.js'
 import { TODAY_LIMIT } from '../../src/panel/data/home.js'
 import { ENGINE_LABEL_KEYS, GUIDE_SLUGS, type Guide, guides, SCREEN_LABELS } from '../../src/panel/help/guides.js'
+import { fill } from '../../src/panel/i18n/fill.js'
 import { type PanelKey, type PanelLocale, panelStrings } from '../../src/panel/i18n/strings.js'
 import { HelpScreen } from '../../src/panel/screens/HelpScreen.js'
 import { guideOfSegments } from '../../src/panel/views/HelpView.js'
@@ -26,45 +28,83 @@ const guide = (locale: PanelLocale, slug: (typeof GUIDE_SLUGS)[number]) => guide
 afterEach(cleanup)
 
 describe('help guides', () => {
-  it('every language has the six guides, in the same order', () => {
+  it('every language has the seven guides, in the same order', () => {
+    expect(GUIDE_SLUGS).toHaveLength(7)
     for (const l of LOCALES) expect(guides[l].map((g) => g.slug)).toEqual([...GUIDE_SLUGS])
   })
 
-  it('every guide has an intro and between three and six steps', () => {
+  it('every guide has an intro and between three and six steps; the figures guide, a list of definitions, up to eight', () => {
     for (const l of LOCALES)
       for (const g of guides[l]) {
         expect(g.title.trim(), `${l}/${g.slug}`).not.toBe('')
         expect(g.intro.trim(), `${l}/${g.slug}`).not.toBe('')
         expect(g.steps.length, `${l}/${g.slug}`).toBeGreaterThanOrEqual(3)
-        expect(g.steps.length, `${l}/${g.slug}`).toBeLessThanOrEqual(6)
+        expect(g.steps.length, `${l}/${g.slug}`).toBeLessThanOrEqual(g.slug === 'how-figures-are-counted' ? 8 : 6)
         for (const step of g.steps) expect(step.trim(), `${l}/${g.slug}`).not.toBe('')
       }
   })
 
-  it('the figures guide covers every figure on the home screen', () => {
+  it('the figures guide defines every figure of the home and of the summary, in every language', () => {
     const figures: PanelKey[] = [
-      'periodLast7Days',
+      // The home: the visits, the contacts and what to do today.
+      'homeVisitors',
+      'homePageviews',
+      'homeBounce',
+      'homeVisitsConsent',
       'sourceNotConnected',
       'homeFigureReceived',
-      'homeFigureVisits',
       'homeTodayTitle',
       'contactsTabTodo',
       'contactsTabActive',
       'contactsTabClosed',
+      // The agenda's summary.
+      'agendaViewSummary',
+      'summaryTodoLabel',
+      'summaryActiveLabel',
+      'summaryReceivedLabel',
+      'summaryResponseTitle',
+      'summaryWonLabel',
     ]
+    /** The dashed line of the day or week still in progress (decision F), in each language's own word. */
+    const dashed = { ca: 'discontínua', en: 'dashed', es: 'discontinua' }
     for (const l of LOCALES) {
       const text = textOf(guide(l, 'how-figures-are-counted'))
       for (const k of figures) expect(text, `${l}.${k}`).toContain(panelStrings[l][k])
+      // The contacts that came through the form, as the home's line writes them.
+      expect(text, l).toContain(fill(panelStrings[l].homeContactsViaForm, { count: 'N' }))
+      expect(text, l).toContain(dashed[l])
       expect(text, l).toContain(String(TODAY_LIMIT))
+      expect(text, l).toContain(String(SUMMARY_WEEKS))
+      for (const days of ['7', '28', '90']) expect(text, `${l}: ${days} days`).toContain(days)
       expect(text, l).toContain('Madrid')
       expect(text, l).toContain('WhatsApp')
+    }
+  })
+
+  it('the visits definition names its period, the 28 days the home counts', () => {
+    const period = { ca: 'últims 28 dies', en: 'last 28 days', es: 'últimos 28 días' }
+    for (const l of LOCALES) {
+      const visits = guide(l, 'how-figures-are-counted').steps.find((step) => step.includes(panelStrings[l].homeVisitors))
+      expect(visits, l).toBeDefined()
+      expect(visits, l).toContain(period[l])
+    }
+  })
+
+  it('the board and calendar guide names their controls and says where the closed contacts and the undo are', () => {
+    const named: PanelKey[] = ['navContacts', 'agendaViewBoard', 'agendaViewCalendar', 'boardMoveTo', 'contactStatusWon', 'contactStatusLost', 'calendarUndatedTitle', 'contactFollowUp', 'agendaUndo']
+    for (const l of LOCALES) {
+      const text = textOf(guide(l, 'use-the-board-and-calendar'))
+      for (const k of named) expect(text, `${l}.${k}`).toContain(panelStrings[l][k])
+      expect(text, l).toContain(String(BOARD_CLOSED_DAYS))
+      expect(text, l).toContain(String(UNDATED_LIMIT))
     }
   })
 
   it('the guides name the buttons of the panel’s own screens with the screens’ own strings', () => {
     const named: Partial<Record<(typeof GUIDE_SLUGS)[number], PanelKey[]>> = {
       'answer-a-contact': ['navContacts', 'contactsTabTodo', 'contactAdvance', 'contactStatusContacted', 'contactNoteLabel', 'contactNoteAdd', 'contactFollowUp', 'contactSave'],
-      'change-panel-language': ['navAccount'],
+      // The own account screen («El meu compte»), where the language is under the preferences.
+      'change-panel-language': ['navAccount', 'accountPreferences', 'accountLanguage'],
       'edit-a-page': ['navPages'],
       'invite-someone': ['navTeam', 'teamInvite', 'teamRoleMember', 'teamRoleAdmin', 'teamInviteSend', 'teamCopy'],
       'upload-an-image': ['navMedia'],
@@ -76,7 +116,6 @@ describe('help guides', () => {
 
   it('the guides name the labels of the engine’s screens as the engine shows them', () => {
     const named: Partial<Record<(typeof GUIDE_SLUGS)[number], (keyof (typeof SCREEN_LABELS)['ca'])[]>> = {
-      'change-panel-language': ['settings', 'language'],
       'edit-a-page': ['content', 'locale', 'publishChanges'],
       'upload-an-image': ['createNew', 'selectFile', 'altText', 'save'],
     }
@@ -102,7 +141,17 @@ describe('help guides', () => {
     for (const l of LOCALES) {
       expect(SCREEN_LABELS[l].altText, l).toBe(alt.label[l])
       expect(SCREEN_LABELS[l].content, l).toBe(tabs.tabs[0]!.label[l])
-      expect(SCREEN_LABELS[l].settings, l).toBe(adminTranslations[l].general.payloadSettings)
+    }
+  })
+
+  it('the language guide leads to the own account screen, not to the engine’s settings', () => {
+    for (const l of LOCALES) {
+      const text = textOf(guide(l, 'change-panel-language'))
+      expect(text, l).not.toContain(adminTranslations[l].general.payloadSettings)
+      // The steps quote the screen's own strings, in the order the screen shows them.
+      const s = panelStrings[l]
+      expect(text.indexOf(s.navAccount), l).toBeLessThan(text.indexOf(s.accountPreferences))
+      expect(text.indexOf(s.accountPreferences), l).toBeLessThan(text.indexOf(s.accountLanguage))
     }
   })
 

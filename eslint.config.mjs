@@ -35,6 +35,11 @@ const eslintConfig = [
     rules: { 'react-hooks/purity': 'off', 'react-hooks/set-state-in-effect': 'off' },
   },
   {
+    // Stock ReUI components of the panel (third-party code), kept as the registry ships them: only their imports are rewritten.
+    files: ['packages/core/src/panel/reui/**'],
+    rules: { 'react-hooks/purity': 'off', 'react-hooks/refs': 'off', 'react-hooks/set-state-in-effect': 'off' },
+  },
+  {
     ignores: [
       '**/dist/',
       '**/.build/',

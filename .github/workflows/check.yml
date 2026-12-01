@@ -130,8 +130,9 @@ jobs:
       # ja no porta camins i cal revisar la prova).
       - run: test "$(grep -rhoE '@payloadcms\+ui@[0-9][A-Za-z0-9.+@_-]*' examples/demo/.next/server | sort -u | wc -l | tr -d ' ')" = 1
       - run: pnpm -C examples/demo exec playwright install --with-deps chromium
-      # La base del servei (`subur`): el seed l'accepta perquè CI=true (scripts/assert-demo-db.mjs).
-      - run: pnpm -C examples/demo exec subur migrate && pnpm -C examples/demo seed
+      # La base del servei (`subur`): el seed l'accepta perquè CI=true (scripts/assert-demo-db.mjs). `seed:panel` hi crea els
+      # comptes i els contactes de la demo, que l'e2e del compte i el bloc sense demo de demo.e2e esperen trobar.
+      - run: pnpm -C examples/demo exec subur migrate && pnpm -C examples/demo seed && pnpm -C examples/demo seed:panel
       # `next start` sobre aquell build, al 3200 del `webServer` de playwright.config.ts: Playwright el reutilitza
       # (`reuseExistingServer`); en local, la mateixa configuració aixeca `pnpm dev`. S'escalfa cada ruta que visita l'e2e
       # (barat: la primera petició omple la cau de cada ruta). La sortida, a un fitxer: el procés de fons no reté la del pas.

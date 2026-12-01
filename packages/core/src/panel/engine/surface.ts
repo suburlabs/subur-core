@@ -75,7 +75,8 @@ export const ENGINE_SURFACE: {
     },
     {
       name: 'nav-state',
-      description: "The engine's navigation state (`useNav`) and the default template's grid, which shows and hides the column by it.",
+      description:
+        "The engine's navigation state (`useNav`) and the default template's grid, which shows and hides the column by it and sizes it by `--nav-width` (narrowed to the rail when the sidebar folds).",
       test: 'examples/demo/tests/e2e/panelShell.e2e.spec.ts',
     },
     {
@@ -83,6 +84,30 @@ export const ENGINE_SURFACE: {
       description:
         "The engine's REST routes and bodies the panel's REST client uses: `{ doc: { id } }` on create, writes and deletes by id, refusals as `{ errors: [{ message }] }`.",
       test: 'packages/core/tests/int/panelData.int.spec.ts',
+    },
+    {
+      name: 'engine-toast',
+      description:
+        "A toast raised through the engine's toast function (`toast` from its UI package, which our screens reach through `useNotify`) shows in the container the engine mounts on every admin page, with its action: the agenda's move toast appears in the browser and its «Undo» button puts the card back. The action is the toast library's `[data-button]`, laid out on one line by panel-engine.css.",
+      test: 'examples/demo/tests/e2e/agendaViews.e2e.spec.ts',
+    },
+    {
+      name: 'language-cookie',
+      description:
+        "The engine takes the panel language from the `<cookiePrefix>-lng` cookie before the browser's, and its own language switch writes that cookie for the whole site and a year (it stores no language on the user); the own account screen writes the same cookie and reloads.",
+      test: SURFACE_TEST,
+    },
+    {
+      name: 'own-account-writes',
+      description:
+        "The own account screen writes the signed-in user's document by `PATCH /users/:id`: `name`, `email` (trimmed, lower case, unique, no verification) and `password` (only the new one, hashed and validated by the engine against its own minimum; the response never carries it). A refused field arrives as `errors[0].data.errors[0]` with its `path`. The JWT strategy re-reads the user by id, so a new email keeps the session. What the users access allows is wider than the screen: a member writes only their own document, but an owner may write the name, email and password of any user but a superadmin (the phase-1 team rule; only `role` has field access).",
+      test: 'packages/core/tests/int/panelAccount.int.spec.ts',
+    },
+    {
+      name: 'logout-sessions',
+      description:
+        "`POST /users/logout?allSessions=true` empties the user's sessions, and the JWT strategy refuses a token whose session is gone, so every session of the account ends. The sign-out runs no `beforeOperation` but runs `afterLogout` first, where the demo refuses it; over GraphQL `allSessions` is an argument the hook cannot see.",
+      test: 'packages/core/tests/int/panelAccount.int.spec.ts',
     },
     {
       name: 'help-labels',
@@ -101,6 +126,9 @@ export const ENGINE_SURFACE: {
     'admin.components.views.contacts.path',
     // The panel's home replaces the engine's dashboard view.
     'admin.components.views.dashboard.Component',
+    // «El meu compte» at `/admin/me`, for owners and members.
+    'admin.components.views.me.Component',
+    'admin.components.views.me.path',
     // Help: the list matches only its exact path; the guides take the slug as a dynamic segment.
     'admin.components.views.help.Component',
     'admin.components.views.help.exact',
@@ -117,6 +145,10 @@ export const ENGINE_SURFACE: {
     // The sidebar's sign-out link: the admin route plus the engine's logout route.
     'routes.admin',
     'admin.routes.logout',
+    // Where signing out everywhere leads from the own account screen.
+    'admin.routes.login',
+    // The panel language cookie is named after it (`<cookiePrefix>-lng`).
+    'cookiePrefix',
   ],
   cssSelectors: [
     // panel-engine.css: the enabled primary button takes the brand colours; the disabled one keeps the engine's rule.
@@ -124,6 +156,13 @@ export const ENGINE_SURFACE: {
     '.btn--disabled',
     // shell/NavDrawer.tsx: the sidebar's <aside> carries it so the default template's grid shows and hides it.
     '.nav',
+    // panel-engine.css: the default template's grid narrows its navigation column when the sidebar folds to its rail.
+    '.template-default',
+    // panel-engine.css: the toasts' colours and their action button (the toast library's `[data-button]`).
+    '.payload-toast-container',
+    '.payload-toast-item',
+    '.toast-success',
+    '.payload-toast-close-button',
   ],
   cssVariables: [
     '--theme-bg',
@@ -155,5 +194,7 @@ export const ENGINE_SURFACE: {
     { from: '@payloadcms/next/templates', name: 'DefaultTemplate' },
     { from: '@payloadcms/ui', name: 'useNav' },
     { from: '@payloadcms/ui', name: 'useTheme' },
+    // shell/PanelNotifier.tsx: our screens' toasts, through the engine's own container.
+    { from: '@payloadcms/ui', name: 'toast' },
   ],
 }

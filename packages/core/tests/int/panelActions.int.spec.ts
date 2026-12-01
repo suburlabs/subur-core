@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createRestActions, messageOf, PanelActionError } from '../../src/panel/client/actions.js'
+import { createAccountActions, createRestActions, messageOf, PanelActionError } from '../../src/panel/client/actions.js'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' }, status })
@@ -102,7 +102,63 @@ describe('team actions', () => {
   })
 })
 
+describe('account actions', () => {
+  const account = (base?: string) => createAccountActions({ id: 7, languageCookie: 'subur-lng' }, fetchMock as unknown as typeof fetch, base)
+
+  it('saveProfile PATCHes the own user with the name and the email only', async () => {
+    await account().saveProfile({ email: 'eva@prova.example', name: 'Eva', role: 'admin' } as unknown as { email: string; name: string })
+    expect(lastCall().url).toBe('/api/users/7')
+    expect(lastCall().init.method).toBe('PATCH')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ email: 'eva@prova.example', name: 'Eva' })
+    expect(lastCall().init.credentials).toBe('include')
+  })
+
+  it('changePassword PATCHes the new password alone', async () => {
+    await account().changePassword('nova-i-llarga')
+    expect(lastCall().url).toBe('/api/users/7')
+    expect(lastCall().init.method).toBe('PATCH')
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ password: 'nova-i-llarga' })
+  })
+
+  it('signOutEverywhere POSTs to the engine’s sign-out with every session', async () => {
+    await account('/cms/api').signOutEverywhere()
+    expect(lastCall().url).toBe('/cms/api/users/logout?allSessions=true')
+    expect(lastCall().init.method).toBe('POST')
+    expect(lastCall().init.body).toBeUndefined()
+  })
+
+  it('every request targets the account the actions were built for, and no other', async () => {
+    const forId = async (id: number) => {
+      fetchMock.mockClear()
+      const actions = createAccountActions({ id, languageCookie: 'subur-lng' }, fetchMock as unknown as typeof fetch)
+      await actions.saveProfile({ email: 'eva@prova.example', name: 'Eva' })
+      await actions.changePassword('nova-i-llarga')
+      await actions.signOutEverywhere()
+      return fetchMock.mock.calls.map(([url, init]) => ({ body: String((init as RequestInit).body ?? ''), url: String(url) }))
+    }
+    for (const id of [7, 41]) {
+      const calls = await forId(id)
+      expect(calls).toHaveLength(3)
+      // The writes name only this id; the sign-out names no id at all, it acts on the session that sends it.
+      expect(calls.map((call) => call.url)).toEqual([`/api/users/${id}`, `/api/users/${id}`, '/api/users/logout?allSessions=true'])
+      for (const { body } of calls) expect(body).not.toMatch(/"id"|"role"|"user"/)
+    }
+  })
+})
+
 describe('errors', () => {
+  it('a field the engine names comes with the error, next to the summary message', async () => {
+    fetchMock.mockImplementation(async () =>
+      json({ errors: [{ data: { errors: [{ message: 'Value must be unique', path: 'email' }] }, message: 'The following field is invalid: Email' }] }, 400),
+    )
+    const failure = (await actions().contacts.setSubject(7, 'x').catch((error: unknown) => error)) as PanelActionError
+    expect(failure.message).toBe('The following field is invalid: Email')
+    expect(failure.field).toEqual({ message: 'Value must be unique', path: 'email' })
+
+    fetchMock.mockImplementation(async () => json({ errors: [{ message: 'Not allowed' }] }, 403))
+    expect(((await actions().contacts.remove(7).catch((error: unknown) => error)) as PanelActionError).field).toBeUndefined()
+  })
+
   it('a server error becomes a PanelActionError with the server message and status', async () => {
     fetchMock.mockImplementation(async () => json({ errors: [{ message: 'Not allowed' }] }, 403))
     const failure = await actions().contacts.remove(7).catch((error: unknown) => error)
