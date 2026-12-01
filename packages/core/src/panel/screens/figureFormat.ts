@@ -1,5 +1,6 @@
 import type { Trend } from '../data/types.js'
-import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelLocale, PanelStrings } from '../i18n/strings.js'
 
 /** Below this many units in the base, a change or a share is written as a count, never as a percentage (decision C). */
 export const TREND_PERCENT_MIN_BASE = 20

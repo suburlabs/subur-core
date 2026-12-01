@@ -3,7 +3,8 @@
 import type { JSX } from 'react'
 
 import type { ActivityItem } from '../data/types.js'
-import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelLocale, PanelStrings } from '../i18n/strings.js'
 import { Timeline, TimelineContent, TimelineHeader, TimelineIndicator, TimelineItem, TimelineSeparator, TimelineTitle } from '../reui/timeline.js'
 import { contactFormatOf } from './contactFormat.js'
 import { statusLabel } from './StatusPill.js'

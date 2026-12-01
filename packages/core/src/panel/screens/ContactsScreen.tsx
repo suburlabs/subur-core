@@ -6,7 +6,8 @@ import { type FormEvent, type JSX, lazy, type MouseEvent, Suspense, useEffect, u
 
 import { type ContactActions, createRestActions, messageOf } from '../client/actions.js'
 import type { AgendaSummary, BoardData, CalendarData, ContactRow, ContactsData, ContactsTab, ContactStatus } from '../data/types.js'
-import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelKey, PanelLocale, PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import { Badge } from '../ui/badge.js'
 import { Button } from '../ui/button.js'

@@ -1010,7 +1010,3 @@ export function panelLocaleOf(language: string): PanelLocale {
 export function stringsFor(language: string): PanelStrings {
   return panelStrings[panelLocaleOf(language)]
 }
-
-/** A string with its `{name}` placeholders filled in. */
-export const fill = (template: string, values: Record<string, string | number>): string =>
-  template.replace(/\{(\w+)\}/g, (match, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : match))

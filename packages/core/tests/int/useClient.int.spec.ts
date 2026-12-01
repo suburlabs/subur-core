@@ -24,4 +24,26 @@ describe('\'use client\' (spec §3.1)', () => {
     expect(clientSources.filter((f) => notImported.includes(path.relative(PKG, f)) && existsSync(distOf(f)))).toEqual([])
     expect(walk(path.join(PKG, 'dist')).filter((f) => f.endsWith('.js') && isClient(f))).toHaveLength(shipped.length)
   })
+
+  it('no browser module reaches the three-language string table', () => {
+    // The table belongs to the server, which hands each screen its own language. Followed in dist, where type-only imports
+    // are already gone, through static and lazy relative imports from every module that keeps the directive.
+    const table = path.join(PKG, 'dist/panel/i18n/strings.js')
+    const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g
+    const reachedBy = new Map<string, string>()
+    const pending = walk(path.join(PKG, 'dist')).filter((f) => f.endsWith('.js') && isClient(f))
+    for (const f of pending) reachedBy.set(f, f)
+    while (pending.length > 0) {
+      const file = pending.pop() as string
+      for (const [, spec] of readFileSync(file, 'utf8').matchAll(IMPORT)) {
+        const target = path.resolve(path.dirname(file), spec)
+        if (target.endsWith('.js') && !reachedBy.has(target)) {
+          reachedBy.set(target, file)
+          pending.push(target)
+        }
+      }
+    }
+    expect(reachedBy.size).toBeGreaterThan(89)
+    expect(reachedBy.has(table) ? path.relative(PKG, reachedBy.get(table) as string) : null).toBeNull()
+  })
 })

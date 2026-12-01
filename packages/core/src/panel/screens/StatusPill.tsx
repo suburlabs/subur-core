@@ -4,7 +4,8 @@ import { ArrowRightIcon, EllipsisIcon } from 'lucide-react'
 import { type JSX, useEffect, useRef } from 'react'
 
 import type { ContactStatus } from '../data/types.js'
-import { fill, type PanelKey, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelKey, PanelStrings } from '../i18n/strings.js'
 import { Badge } from '../ui/badge.js'
 import { Button } from '../ui/button.js'
 import {

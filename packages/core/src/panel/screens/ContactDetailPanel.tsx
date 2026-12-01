@@ -5,7 +5,8 @@ import { type FormEvent, type JSX, useId, useRef, useState } from 'react'
 
 import { type ContactActions, messageOf } from '../client/actions.js'
 import type { ContactDetail, ContactStatus, TeamRef } from '../data/types.js'
-import { fill, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import {
   AlertDialog,

@@ -4,7 +4,8 @@ import { CloudOffIcon, EyeIcon, FileTextIcon, FlaskConicalIcon, LogOutIcon, type
 import type { JSX } from 'react'
 
 import type { WebFigures } from '../data/types.js'
-import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelLocale, PanelStrings } from '../i18n/strings.js'
 import { Badge } from '../reui/badge.js'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty.js'
 import { ChartCard } from './ChartCard.js'

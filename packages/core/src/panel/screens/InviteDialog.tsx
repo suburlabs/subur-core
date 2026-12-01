@@ -5,7 +5,8 @@ import { type FormEvent, type JSX, useId, useRef, useState } from 'react'
 
 import { messageOf, type TeamActions } from '../client/actions.js'
 import type { InviteResult } from '../data/types.js'
-import { fill, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import { Button } from '../ui/button.js'
 import {

@@ -1,5 +1,6 @@
 import { BOARD_CLOSED_DAYS, SUMMARY_WEEKS } from '../data/constants.js'
-import { fill, type PanelLocale, type PanelStrings, panelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import { type PanelLocale, type PanelStrings, panelStrings } from '../i18n/strings.js'
 
 /** One short guide of the Help screen: what it is for and the steps, in order. */
 export type Guide = { slug: string; title: string; intro: string; steps: string[] }

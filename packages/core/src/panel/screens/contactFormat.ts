@@ -2,7 +2,8 @@ import type { MouseEvent } from 'react'
 
 import { PANEL_TIMEZONE } from '../data/today.js'
 import type { ContactChannel, ContactRow, ContactsTab, ContactStatus } from '../data/types.js'
-import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelKey, PanelLocale, PanelStrings } from '../i18n/strings.js'
 
 /** How the screens write a contact's channel, dates and waiting time, in the panel's time zone. */
 export type ContactFormat = {

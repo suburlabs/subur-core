@@ -5,7 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi }
 
 import { type AccountActions, createAccountActions, PanelActionError } from '../../src/panel/client/actions.js'
 import type { AccountData } from '../../src/panel/data/account.js'
-import { fill, panelStrings } from '../../src/panel/i18n/strings.js'
+import { fill } from '../../src/panel/i18n/fill.js'
+import { panelStrings } from '../../src/panel/i18n/strings.js'
 import { AccountScreen, PASSWORD_MIN_LENGTH } from '../../src/panel/screens/AccountScreen.js'
 import { type PanelNotifier, PanelNotifierContext } from '../../src/panel/screens/notify.js'
 import { ThemeToggle } from '../../src/panel/shell/ThemeToggle.js'
@@ -57,6 +58,7 @@ const screenOf = (data: AccountData = DATA, themeToggle: ReactNode = <ThemeToggl
       actions={mock}
       data={data}
       languageCookie="subur-lng"
+      languageSaved={{ ca: ca.accountLanguageSaved, en: panelStrings.en.accountLanguageSaved, es: panelStrings.es.accountLanguageSaved }}
       loginHref="/admin/login"
       onChanged={onChanged}
       onSignedOut={onSignedOut}

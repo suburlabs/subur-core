@@ -6,7 +6,8 @@ import { type FormEvent, type JSX, type ReactNode, useId, useMemo, useState } fr
 
 import { type AccountActions, createAccountActions, messageOf, PanelActionError, type PanelFieldError } from '../client/actions.js'
 import type { AccountData } from '../data/account.js'
-import { fill, type PanelLocale, panelStrings, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelLocale, PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
 import {
   AlertDialog,
@@ -37,6 +38,8 @@ export type AccountScreenProps = {
   data: AccountData
   /** The cookie the engine reads the panel language from (`<cookiePrefix>-lng`), for the default actions. */
   languageCookie: string
+  /** The «language saved» confirmation in each language, said in the one just chosen (the view passes them in). */
+  languageSaved: Record<PanelLocale, string>
   /** The engine's sign-in screen, where signing out everywhere leads. */
   loginHref: string
   /** After a successful write; reloads the server data by default. */
@@ -76,6 +79,7 @@ export function AccountScreen({
   actions: given,
   data,
   languageCookie,
+  languageSaved,
   loginHref,
   onChanged: givenOnChanged,
   onSignedOut: givenOnSignedOut,
@@ -96,7 +100,14 @@ export function AccountScreen({
           {/* Keyed by what the server stored: after a save and its reload the fields show the engine's values (it trims
               and lower-cases the email), as the sidebar does. A refused save changes nothing, so what was typed stays. */}
           <ProfileCard data={data} key={JSON.stringify([data.name, data.email])} onChanged={onChanged} saveProfile={actions.saveProfile} strings={strings} />
-          <PreferencesCard language={data.language} onChanged={onChanged} setLanguage={actions.setLanguage} strings={strings} themeToggle={themeToggle} />
+          <PreferencesCard
+            language={data.language}
+            languageSaved={languageSaved}
+            onChanged={onChanged}
+            setLanguage={actions.setLanguage}
+            strings={strings}
+            themeToggle={themeToggle}
+          />
           <SecurityCard actions={actions} onSignedOut={onSignedOut} strings={strings} />
         </div>
       </div>
@@ -217,12 +228,14 @@ function ProfileCard({
 
 function PreferencesCard({
   language,
+  languageSaved,
   onChanged,
   setLanguage,
   strings,
   themeToggle,
 }: {
   language: PanelLocale
+  languageSaved: Record<PanelLocale, string>
   onChanged: () => void
   setLanguage: AccountActions['setLanguage']
   strings: PanelStrings
@@ -240,7 +253,7 @@ function PreferencesCard({
     try {
       await setLanguage(next)
       // Said in the language just chosen: the panel reloads in it.
-      notify.success(panelStrings[next].accountLanguageSaved)
+      notify.success(languageSaved[next])
       onChanged()
     } catch (failure) {
       setError(messageOf(failure, strings.accountActionFailed))

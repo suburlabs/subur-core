@@ -3,7 +3,7 @@ import type { AdminViewServerProps } from 'payload'
 import type { JSX } from 'react'
 
 import { getAccountData } from '../data/account.js'
-import { stringsFor } from '../i18n/strings.js'
+import { panelStrings, stringsFor } from '../i18n/strings.js'
 import { ENGINE_ACCOUNT_HREF } from '../sections.js'
 import { AccountScreen } from '../screens/AccountScreen.js'
 import { PanelFrame } from '../shell/PanelFrame.js'
@@ -28,6 +28,7 @@ export async function AccountView(view: AdminViewServerProps): Promise<JSX.Eleme
         data={data}
         // The cookie the engine reads the panel language from, as its own language switch names it.
         languageCookie={`${config.cookiePrefix || 'payload'}-lng`}
+        languageSaved={{ ca: panelStrings.ca.accountLanguageSaved, en: panelStrings.en.accountLanguageSaved, es: panelStrings.es.accountLanguageSaved }}
         loginHref={`${adminRoute}${config.admin.routes.login}`}
         strings={strings}
         themeToggle={<ThemeToggle toDark={strings.themeToDark} toLight={strings.themeToLight} />}

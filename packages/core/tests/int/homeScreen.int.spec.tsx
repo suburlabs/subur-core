@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { emptyHome, fullHome, memberHome, webDisconnected, webOk, webOkNoPrevious, webUnavailable } from '../../src/panel/data/fixtures.js'
 import type { ContactRow, HomeData, WebFigures } from '../../src/panel/data/types.js'
-import { fill, type PanelLocale, panelStrings } from '../../src/panel/i18n/strings.js'
+import { fill } from '../../src/panel/i18n/fill.js'
+import { type PanelLocale, panelStrings } from '../../src/panel/i18n/strings.js'
 import { HomeScreen, TODAY_BESIDE_CHART } from '../../src/panel/screens/HomeScreen.js'
 import { WebFiguresBlock } from '../../src/panel/screens/WebFiguresBlock.js'
 

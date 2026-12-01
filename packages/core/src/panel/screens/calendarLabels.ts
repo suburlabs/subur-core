@@ -4,7 +4,8 @@ import { enGB } from 'date-fns/locale/en-GB'
 import { es } from 'date-fns/locale/es'
 
 import { PANEL_TIMEZONE } from '../data/today.js'
-import { fill, type PanelLocale, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelLocale, PanelStrings } from '../i18n/strings.js'
 import type { EventCalendarI18nOverrides } from '../reui/event-calendar/event-calendar-i18n.js'
 
 /** The calendar's date library locale for each panel language: its weekday and month names. British English: Monday first. */

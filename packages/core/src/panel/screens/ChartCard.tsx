@@ -2,7 +2,8 @@
 
 import { type JSX, type ReactNode, useState } from 'react'
 
-import { fill, type PanelStrings } from '../i18n/strings.js'
+import { fill } from '../i18n/fill.js'
+import type { PanelStrings } from '../i18n/strings.js'
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from '../ui/card.js'
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table.js'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group.js'
