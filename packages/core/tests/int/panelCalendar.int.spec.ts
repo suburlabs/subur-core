@@ -5,6 +5,7 @@ import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { getCalendarData } from '../../src/panel/data/calendar.js'
+import { UNDATED_LIMIT } from '../../src/panel/data/constants.js'
 import { noonStored } from '../../src/panel/data/today.js'
 import { panelUserOf, type PanelContext } from '../../src/panel/views/context.js'
 import type { Contact, User } from '../../src/types/subur-types.js'
@@ -67,6 +68,18 @@ describe('calendar data', () => {
     for (const dated of [inMonth, won, lostUndated]) expect(undatedIds).not.toContain(dated.id)
     expect(calendar.events.find((row) => row.id === midnight.id)?.followUpOn).toBe('2027-04-30')
     expect(calendar.events.find((row) => row.id === inMonth.id)).toMatchObject({ name: inMonth.name, status: 'contacted' })
+  })
+
+  it('lists at most UNDATED_LIMIT contacts without a follow-up, the most recent, and counts them all', async () => {
+    const before = await getCalendarData(ctxOf(member), '2027-04')
+    expect(before.undatedTotal).toBeGreaterThanOrEqual(before.undated.length)
+    const added = Math.max(0, UNDATED_LIMIT - before.undatedTotal) + 2
+    const created: Contact[] = []
+    for (let i = 0; i < added; i++) created.push(await makeContact({ status: i % 2 === 0 ? 'new' : 'contacted' }))
+    const calendar = await getCalendarData(ctxOf(member), '2027-04')
+    expect(calendar.undated).toHaveLength(UNDATED_LIMIT)
+    expect(calendar.undatedTotal).toBe(before.undatedTotal + added)
+    expect(calendar.undated[0]?.id).toBe(created.at(-1)?.id)
   })
 
   it('defaults to the current month in Madrid', async () => {

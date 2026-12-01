@@ -1,4 +1,4 @@
-import { BOARD_CLOSED_DAYS, SUMMARY_WEEKS } from '../data/constants.js'
+import { BOARD_CLOSED_DAYS, SUMMARY_WEEKS, UNDATED_LIMIT } from '../data/constants.js'
 import { fill } from '../i18n/fill.js'
 import { type PanelLocale, type PanelStrings, panelStrings } from '../i18n/strings.js'
 
@@ -127,7 +127,7 @@ const ca: Write = (s, l, q) => [
       `Al menú, obre ${q(s.navContacts)} i, a dalt, tria ${q(s.agendaViewBoard)} o ${q(s.agendaViewCalendar)}. ${q(s.agendaViewList)} és la vista de sempre i ${q(s.agendaViewSummary)} té les xifres.`,
       `Al tauler, cada columna és un estat. Arrossega una targeta a una altra columna per canviar-ne l'estat, o obre el menú ${q(s.boardMoveTo)} de la targeta i tria'l. Amb el teclat, el menú s'obre amb Retorn i l'estat es tria amb les fletxes.`,
       `Les columnes ${q(s.contactStatusWon)} i ${q(s.contactStatusLost)} només tenen els contactes tancats els últims ${BOARD_CLOSED_DAYS} dies. La resta són a ${q(s.agendaViewList)}, a ${q(s.contactsTabClosed)}.`,
-      `Al calendari, cada seguiment surt el dia que toca. Arrossega'l a un altre dia per canviar-ne la data. A ${q(s.calendarUndatedTitle)} hi ha els contactes oberts que encara no en tenen cap.`,
+      `Al calendari, cada seguiment surt el dia que toca. Arrossega'l a un altre dia per canviar-ne la data. A ${q(s.calendarUndatedTitle)} hi ha els contactes oberts que encara no en tenen cap: els ${UNDATED_LIMIT} més recents, si n'hi ha més, i la resta a ${q(s.agendaViewList)}.`,
       `Al mòbil, el calendari és una llista per dies. Per canviar la data d'un seguiment, obre el contacte i tria-la a ${q(s.contactFollowUp)}.`,
       `Cada canvi es desa de seguida i surt un avís amb ${q(s.agendaUndo)}. Si t'has equivocat, prem-lo i el contacte torna on era.`,
     ],
@@ -214,7 +214,7 @@ const es: Write = (s, l, q) => [
       `En el menú, abre ${q(s.navContacts)} y, arriba, elige ${q(s.agendaViewBoard)} o ${q(s.agendaViewCalendar)}. ${q(s.agendaViewList)} es la vista de siempre y ${q(s.agendaViewSummary)} tiene las cifras.`,
       `En el tablero, cada columna es un estado. Arrastra una tarjeta a otra columna para cambiar su estado, o abre el menú ${q(s.boardMoveTo)} de la tarjeta y elígelo. Con el teclado, el menú se abre con Intro y el estado se elige con las flechas.`,
       `Las columnas ${q(s.contactStatusWon)} y ${q(s.contactStatusLost)} solo tienen los contactos cerrados en los últimos ${BOARD_CLOSED_DAYS} días. El resto están en ${q(s.agendaViewList)}, en ${q(s.contactsTabClosed)}.`,
-      `En el calendario, cada seguimiento sale el día que toca. Arrástralo a otro día para cambiar su fecha. En ${q(s.calendarUndatedTitle)} están los contactos abiertos que aún no tienen ninguno.`,
+      `En el calendario, cada seguimiento sale el día que toca. Arrástralo a otro día para cambiar su fecha. En ${q(s.calendarUndatedTitle)} están los contactos abiertos que aún no tienen ninguno: los ${UNDATED_LIMIT} más recientes, si hay más, y el resto en ${q(s.agendaViewList)}.`,
       `En el móvil, el calendario es una lista por días. Para cambiar la fecha de un seguimiento, abre el contacto y elígela en ${q(s.contactFollowUp)}.`,
       `Cada cambio se guarda enseguida y sale un aviso con ${q(s.agendaUndo)}. Si te has equivocado, púlsalo y el contacto vuelve a donde estaba.`,
     ],
@@ -301,7 +301,7 @@ const en: Write = (s, l, q) => [
       `In the menu, open ${q(s.navContacts)} and, at the top, choose ${q(s.agendaViewBoard)} or ${q(s.agendaViewCalendar)}. ${q(s.agendaViewList)} is the usual view and ${q(s.agendaViewSummary)} has the figures.`,
       `On the board, each column is a status. Drag a card to another column to change its status, or open the card’s ${q(s.boardMoveTo)} menu and choose one. With the keyboard, Enter opens the menu and the arrow keys choose the status.`,
       `The ${q(s.contactStatusWon)} and ${q(s.contactStatusLost)} columns only hold the contacts closed in the last ${BOARD_CLOSED_DAYS} days. The rest are in the ${q(s.agendaViewList)}, under ${q(s.contactsTabClosed)}.`,
-      `On the calendar, each follow-up shows on its day. Drag it to another day to change its date. ${q(s.calendarUndatedTitle)} lists the open contacts that have none yet.`,
+      `On the calendar, each follow-up shows on its day. Drag it to another day to change its date. ${q(s.calendarUndatedTitle)} lists the open contacts that have none yet: the ${UNDATED_LIMIT} most recent if there are more, and the rest in the ${q(s.agendaViewList)}.`,
       `On a phone, the calendar is a list by day. To change a follow-up’s date, open the contact and pick it under ${q(s.contactFollowUp)}.`,
       `Every change is saved at once, and a message offers ${q(s.agendaUndo)}. If you got it wrong, press it and the contact goes back where it was.`,
     ],

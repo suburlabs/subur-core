@@ -118,6 +118,7 @@ export const fullCalendar: CalendarData = {
   ],
   month: '2026-01',
   undated: [contactRows[3] as ContactRow],
+  undatedTotal: 1,
 }
 
 export const webDisconnected: WebFigures = { state: 'disconnected' }

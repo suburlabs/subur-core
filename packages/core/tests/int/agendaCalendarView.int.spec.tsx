@@ -173,8 +173,28 @@ describe('agenda calendar view', () => {
     expect(undated.getByRole('heading', { name: ca.calendarUndatedTitle })).toBeTruthy()
     expect(undated.getByRole('link', { name: 'Contacte 4' }).getAttribute('href')).toBe('/admin/contacts?tab=all&view=calendar&month=2026-01&id=4')
     cleanup()
-    show({ ...fullCalendar, undated: [] })
+    show({ ...fullCalendar, undated: [], undatedTotal: 0 })
     expect(within(screen.getByTestId('calendar-undated')).getByText(ca.calendarUndatedEmpty)).toBeTruthy()
+  })
+
+  it('counts every contact without a follow-up, and says so with a link to the List when the list is cut', () => {
+    show()
+    expect(within(screen.getByTestId('calendar-undated')).queryByTestId('calendar-undated-capped')).toBeNull()
+    cleanup()
+
+    show({ ...fullCalendar, undatedTotal: 120 })
+    const undated = within(screen.getByTestId('calendar-undated'))
+    expect(undated.getByText('120')).toBeTruthy()
+    const note = within(undated.getByTestId('calendar-undated-capped'))
+    expect(note.getByText(fill(ca.calendarUndatedCapped, { count: 1 }), { exact: false })).toBeTruthy()
+    const link = note.getByRole('link', { name: ca.calendarUndatedAll })
+    expect(link.textContent).toBe(ca.boardClosedAll)
+    expect(link.getAttribute('href')).toBe('/admin/contacts?tab=all')
+    expect([ca.calendarUndatedCapped, panelStrings.es.calendarUndatedCapped, panelStrings.en.calendarUndatedCapped]).toEqual([
+      'Els {count} més recents',
+      'Los {count} más recientes',
+      'The {count} most recent',
+    ])
   })
 
   it('opens the contact of a follow-up that is clicked', () => {

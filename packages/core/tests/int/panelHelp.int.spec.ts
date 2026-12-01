@@ -12,7 +12,7 @@ import { Media } from '../../src/collections/Media.js'
 import { buildSuburConfig } from '../../src/config/index.js'
 import { createPages } from '../../src/config/pages.js'
 import { adminTranslations } from '../../src/i18n/adminTranslations.js'
-import { BOARD_CLOSED_DAYS, SUMMARY_WEEKS } from '../../src/panel/data/constants.js'
+import { BOARD_CLOSED_DAYS, SUMMARY_WEEKS, UNDATED_LIMIT } from '../../src/panel/data/constants.js'
 import { TODAY_LIMIT } from '../../src/panel/data/home.js'
 import { ENGINE_LABEL_KEYS, GUIDE_SLUGS, type Guide, guides, SCREEN_LABELS } from '../../src/panel/help/guides.js'
 import { fill } from '../../src/panel/i18n/fill.js'
@@ -96,6 +96,7 @@ describe('help guides', () => {
       const text = textOf(guide(l, 'use-the-board-and-calendar'))
       for (const k of named) expect(text, `${l}.${k}`).toContain(panelStrings[l][k])
       expect(text, l).toContain(String(BOARD_CLOSED_DAYS))
+      expect(text, l).toContain(String(UNDATED_LIMIT))
     }
   })
 

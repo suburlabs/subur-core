@@ -191,10 +191,23 @@ export function AgendaCalendarView({
             <div className="flex items-center gap-2">
               <BlockTitle>{strings.calendarUndatedTitle}</BlockTitle>
               <Badge className="tabular-nums" variant="outline">
-                {calendar.undated.length}
+                {calendar.undatedTotal}
               </Badge>
             </div>
             <FrameDescription>{strings.calendarUndatedLead}</FrameDescription>
+            {calendar.undatedTotal > calendar.undated.length && (
+              <FrameDescription className="text-xs" data-testid="calendar-undated-capped">
+                {fill(strings.calendarUndatedCapped, { count: calendar.undated.length })} ·{' '}
+                <a
+                  aria-label={strings.calendarUndatedAll}
+                  className="font-medium text-panel-link underline-offset-4 hover:underline"
+                  href={nav.href({ id: null, month: null, page: 1, query: '', tab: 'all', view: 'list' })}
+                  onClick={nav.follow({ id: null, month: null, page: 1, query: '', tab: 'all', view: 'list' })}
+                >
+                  {strings.boardClosedAll}
+                </a>
+              </FrameDescription>
+            )}
           </FrameHeader>
           <FramePanel>
             {calendar.undated.length === 0 ? (

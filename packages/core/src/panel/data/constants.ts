@@ -7,5 +7,7 @@ export const SANKEY_MIN = 10
 export const ACTIVITY_LIMIT = 5
 /** The most cards the agenda's board shows: the most recent ones. */
 export const BOARD_LIMIT = 200
+/** The most contacts the calendar's «Sense data» list shows: the most recent ones. */
+export const UNDATED_LIMIT = 50
 /** The board's won and lost columns hold the contacts closed in this many days, today included. */
 export const BOARD_CLOSED_DAYS = 90

@@ -103,7 +103,14 @@ export type BoardData = { closedWindowDays: 90; columns: Record<ContactStatus, C
  * The agenda's calendar for `month` (`YYYY-MM`): `events`, the open contacts with a follow-up inside the visible grid
  * (Monday to Sunday, six weeks); `undated`, the open contacts without one. A closed contact is in neither.
  */
-export type CalendarData = { events: ContactRow[]; month: string; undated: ContactRow[] }
+export type CalendarData = {
+  events: ContactRow[]
+  month: string
+  /** The most recent UNDATED_LIMIT open contacts without a follow-up. */
+  undated: ContactRow[]
+  /** Every open contact without a follow-up, the ones past the limit included. */
+  undatedTotal: number
+}
 
 export type HomeData = {
   activity: ActivityItem[]

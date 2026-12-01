@@ -1,4 +1,5 @@
 import type { PanelContext } from '../views/context.js'
+import { UNDATED_LIMIT } from './constants.js'
 import { toRow } from './contacts.js'
 import { callerOf, readPeople } from './team.js'
 import { addDays, endOfDayStored, PANEL_TIMEZONE, todayIn, weekStartOf } from './today.js'
@@ -17,7 +18,8 @@ export function monthGridOf(month: string): { first: string; last: string } {
 
 /**
  * The agenda's calendar for `month` (`YYYY-MM`; null is the current month in Madrid), read with the caller's access: the
- * open contacts with a follow-up inside the month's grid, and the open contacts without a follow-up. A follow-up is a day
+ * open contacts with a follow-up inside the month's grid, and the most recent UNDATED_LIMIT open contacts without a
+ * follow-up, with how many there are in all. A follow-up is a day
  * stored as a timestamp whose UTC date is the day (see `today.ts`), so the grid is compared by UTC dates.
  */
 export async function getCalendarData(ctx: PanelContext, month: string | null): Promise<CalendarData> {
@@ -43,7 +45,7 @@ export async function getCalendarData(ctx: PanelContext, month: string | null): 
     ctx.payload.find({
       collection: 'contacts',
       depth: 0,
-      pagination: false,
+      limit: UNDATED_LIMIT,
       sort: ['-createdAt', '-id'],
       where: { and: [{ status: { in: OPEN } }, { followUpOn: { exists: false } }] },
       ...access,
@@ -53,5 +55,6 @@ export async function getCalendarData(ctx: PanelContext, month: string | null): 
     events: dated.docs.map((doc) => toRow(doc, people)),
     month: shown,
     undated: undated.docs.map((doc) => toRow(doc, people)),
+    undatedTotal: undated.totalDocs,
   }
 }
