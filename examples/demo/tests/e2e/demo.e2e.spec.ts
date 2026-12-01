@@ -1,7 +1,8 @@
 import { expect, type Page, test } from '@playwright/test'
 import { getPayload } from 'payload'
 
-import { fill, panelStrings } from '../../../../packages/core/src/panel/i18n/strings.js'
+import { fill } from '../../../../packages/core/src/panel/i18n/fill.js'
+import { panelStrings } from '../../../../packages/core/src/panel/i18n/strings.js'
 import config from '../../src/payload.config.js'
 import { demoUsers, seedPanel } from '../../scripts/panel-seed'
 import { assertDemoDb } from '../helpers/assertDemoDb'
