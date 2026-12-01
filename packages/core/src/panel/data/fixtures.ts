@@ -160,7 +160,6 @@ export const emptySummary: AgendaSummary = {
   byStatus: noStatus,
   figures: {
     active: 0,
-    dueToday: 0,
     oldestTodoDay: null,
     received7d: { current: 0, previous: 0 },
     todo: 0,
@@ -182,7 +181,6 @@ export const fullSummary: AgendaSummary = {
   byStatus: { contacted: 5, lost: 4, new: 6, quoted: 3, won: 10 },
   figures: {
     active: 8,
-    dueToday: 5,
     oldestTodoDay: '2026-01-09',
     received7d: { current: 6, previous: 4 },
     todo: 6,

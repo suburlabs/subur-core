@@ -9,7 +9,7 @@ describe('panel strings', () => {
   })
   it('every period caption says its period the same way in each language: «últims N dies», «últimos N días», “last N days”', () => {
     // The figures and charts that name a rolling period of days.
-    const captions: PanelKey[] = ['summaryReceivedLabel', 'summaryReceivedNoCompare', 'summaryWonLabel', 'homeWebPeriod', 'homeContactsViaForm', 'summaryResponseLead']
+    const captions: PanelKey[] = ['summaryReceivedLabel', 'summaryWonLabel', 'homeWebPeriod', 'homeContactsViaForm', 'summaryResponseLead']
     const form = { ca: /(?:^|\s)[Úú]ltims \d+ dies(?:\s|$|[.,·])/, en: /(?:^|\s)[Ll]ast \d+ days(?:\s|$|[.,·])/, es: /(?:^|\s)[Úú]ltimos \d+ días(?:\s|$|[.,·])/ }
     const other = { ca: /(?:^|\s)en \d+ dies/, en: /(?:^|\s)in \d+ days/, es: /(?:^|\s)en \d+ días/ }
     for (const l of ['ca', 'es', 'en'] as const)

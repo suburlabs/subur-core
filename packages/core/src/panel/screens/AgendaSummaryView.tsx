@@ -81,7 +81,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
         </GridCell>
         <GridCell className="@min-[1024px]:col-span-3">
           <StatCard
-            caption={figures.received7d.previous === null ? strings.summaryReceivedNoCompare : strings.summaryReceivedCompare}
+            caption={strings.summaryReceivedCompare}
             icon={<MailIcon />}
             label={strings.summaryReceivedLabel}
             testId="summary-received"

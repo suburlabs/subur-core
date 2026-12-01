@@ -160,14 +160,6 @@ describe('agenda summary view', () => {
     expect(screen.getByTestId('summary-funnel').textContent).not.toContain(' de 0')
   })
 
-  it('without a previous week, the received figure has no change and no comparison', () => {
-    show({ ...fullSummary, figures: { ...fullSummary.figures, received7d: { current: 6, previous: null } } })
-    const received = screen.getByTestId('summary-received')
-    expect(within(received).getByText(ca.summaryReceivedNoCompare)).toBeTruthy()
-    expect(within(received).queryByText(ca.summaryReceivedCompare)).toBeNull()
-    expect(received.querySelector('[data-slot="badge"]')).toBeNull()
-  })
-
   it('names every chart switch and table after its chart, and the funnel list', async () => {
     show()
     await chartsLoaded()

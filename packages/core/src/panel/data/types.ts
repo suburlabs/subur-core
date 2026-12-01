@@ -79,9 +79,9 @@ export type AgendaSummary = {
   byStatus: StatusCounts
   figures: {
     active: number
-    dueToday: number
     oldestTodoDay: string | null
-    received7d: Trend
+    /** Always compared: the seven days before are counted even when they are empty. */
+    received7d: { current: number; previous: number }
     todo: number
     won90d: { closed: number; won: number }
   }

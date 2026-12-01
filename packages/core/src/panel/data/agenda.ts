@@ -80,7 +80,6 @@ export function summarize(contacts: SummaryContact[], byStatus: StatusCounts, no
   let unanswered = 0
   let received7d = 0
   let received7dBefore = 0
-  let dueToday = 0
   let oldestTodoDay: string | null = null
   let closed = 0
   let won = 0
@@ -131,12 +130,7 @@ export function summarize(contacts: SummaryContact[], byStatus: StatusCounts, no
       }
     }
 
-    if (contact.status === 'new') {
-      dueToday += 1
-      if (oldestTodoDay === null || created < oldestTodoDay) oldestTodoDay = created
-    } else if ((contact.status === 'contacted' || contact.status === 'quoted') && contact.followUpOn !== null && contact.followUpOn <= today) {
-      dueToday += 1
-    }
+    if (contact.status === 'new' && (oldestTodoDay === null || created < oldestTodoDay)) oldestTodoDay = created
   }
 
   hours.sort((a, b) => a - b)
@@ -147,7 +141,6 @@ export function summarize(contacts: SummaryContact[], byStatus: StatusCounts, no
     byStatus,
     figures: {
       active: byStatus.contacted + byStatus.quoted,
-      dueToday,
       oldestTodoDay,
       received7d: { current: received7d, previous: received7dBefore },
       todo: byStatus.new,

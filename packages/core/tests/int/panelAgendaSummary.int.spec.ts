@@ -99,7 +99,7 @@ describe('summarize: figures', () => {
     expect(summarize([contact], zero, NOW).figures.won90d).toEqual({ closed: 1, won: 1 })
   })
 
-  it('takes active and to-do from the status counts, and the oldest to-do day and the due ones from the contacts', () => {
+  it('takes active and to-do from the status counts, and the oldest to-do day from the contacts', () => {
     const contacts = [
       contact({ createdAt: ago(10 * DAY) }),
       contact({ createdAt: ago(2 * DAY) }),
@@ -108,7 +108,7 @@ describe('summarize: figures', () => {
       contact({ createdAt: ago(5 * DAY), followUpOn: '2026-11-20', status: 'won' }),
     ]
     const { figures } = summarize(contacts, { ...zero, contacted: 1, new: 2, quoted: 1, won: 1 }, NOW)
-    expect(figures).toMatchObject({ active: 2, dueToday: 3, oldestTodoDay: '2026-11-20', todo: 2 })
+    expect(figures).toMatchObject({ active: 2, oldestTodoDay: '2026-11-20', todo: 2 })
   })
 
   it('has no oldest to-do day when nothing is new', () => {
@@ -228,7 +228,6 @@ describe('summarize: an empty site', () => {
     expect(summary.response).toEqual({ answered: 0, medianHours: null, unanswered: 0, withinDay: 0 })
     expect(summary.figures).toEqual({
       active: 0,
-      dueToday: 0,
       oldestTodoDay: null,
       received7d: { current: 0, previous: 0 },
       todo: 0,
