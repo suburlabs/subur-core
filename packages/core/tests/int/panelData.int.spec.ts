@@ -489,6 +489,25 @@ describe('agenda summary data', () => {
     const stranger = { ...ctxOf(member, now), user: { ...ctxOf(member).user, role: 'visitor' as never } }
     await expect(getAgendaSummary(stranger)).rejects.toThrow()
   })
+
+  it('a move undone at once leaves the figures, the activity and the waiting time as they were', async () => {
+    const contact = await makeContact({ channel: 'form', status: 'new' }, member)
+    const moveAs = (status: ContactStatus) =>
+      payload.update({ collection: 'contacts', data: { status }, id: contact.id, overrideAccess: false, user: asUser(member) })
+    const rowOf = async () => (await query(ownerCtx, { query: contact.name ?? '' })).rows[0]
+    const before = await getAgendaSummary(ctxOf(member))
+    const waitingBefore = (await rowOf())?.waitingSince
+
+    await moveAs('won')
+    const moved = await getAgendaSummary(ctxOf(member))
+    expect(moved.funnel.won).toBe(before.funnel.won + 1)
+    expect(moved.response.answered).toBe(before.response.answered + 1)
+    expect(moved.activity[0]).toMatchObject({ contactId: contact.id, kind: 'moved', to: 'won' })
+
+    await moveAs('new')
+    expect(await getAgendaSummary(ctxOf(member))).toEqual(before)
+    expect((await rowOf())?.waitingSince).toBe(waitingBefore)
+  })
 })
 
 describe('service data', () => {

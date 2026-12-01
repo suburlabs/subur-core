@@ -129,6 +129,8 @@ Els colors d'estat que llegeixen els components de ReUI (`--success`, `--warning
 
 La col·lecció `contacts` (taules `contacts`, `contacts_notes` i `contacts_history`) guarda dades personals: nom, contacte i notes de qui escriu pel formulari. La reben tots els enviaments del formulari i també es poden crear a mà. Un contacte i l'enviament d'on ve s'esborren junts, en la mateixa transacció, s'esborri el que s'esborri; esborrar-los és cosa del propietari o de l'operador. Dues migracions la porten: `…_panel_member_role` (el valor `member` del rol) i `…_panel_contacts` (les taules, i un contacte per enviament existent, en estat «contactat» i amb la línia d'historial «Importat dels enviaments anteriors al panell nou»); corren quan el servei arrenca (`SUBUR_RUN_MIGRATIONS=1`) o amb `subur migrate`.
 
+L'historial d'un contacte només l'escriu el servidor: una línia en arribar i una per cada canvi d'estat, amb qui i quan. Un canvi que desfà exactament l'últim (de B a A just després d'A a B), fet per la mateixa persona en dos minuts com a màxim (`REVERT_WINDOW_MS`), esborra aquella línia en lloc d'afegir-ne una: un moviment desfet des de l'avís, o corregit de seguida a la llista, no deixa rastre ni compta a les xifres. La primera línia no s'esborra mai.
+
 ### Desenvolupament
 
 - Després de reconstruir `dist` amb `next dev` en marxa, el full d'estils del panell en desenvolupament pot quedar antic: atura el servidor, esborra `examples/demo/.next/dev` i torna'l a arrencar.
