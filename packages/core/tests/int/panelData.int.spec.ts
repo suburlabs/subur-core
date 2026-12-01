@@ -394,6 +394,17 @@ describe('home data', () => {
     })
   })
 
+  it('reads the team once per home, for the rows of today and the activity alike', async () => {
+    const find = vi.spyOn(payload, 'find')
+    try {
+      await getHomeData(ownerCtx)
+      // The team and the superadmins: one read of the people.
+      expect(find.mock.calls.filter(([args]) => args.collection === 'users')).toHaveLength(2)
+    } finally {
+      find.mockRestore()
+    }
+  })
+
   it('counts every contact due today, past the rows the list carries', async () => {
     const before = await getHomeData(ownerCtx)
     expect(before.todayTotal).toBeGreaterThanOrEqual(before.today.length)

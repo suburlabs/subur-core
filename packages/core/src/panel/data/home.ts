@@ -30,8 +30,10 @@ export async function getHomeData(ctx: PanelContext): Promise<HomeData> {
   const adminRoute = ctx.payload.config.routes.admin
   const adminBase = adminRoute === '/' ? '' : adminRoute
 
+  // Read once, for the rows of today and the names in the activity.
+  const peopleRead = readPeople(ctx.payload)
   const [people, today, byStatus, received28d, viaForm28d, recent, pages, web] = await Promise.all([
-    readPeople(ctx.payload),
+    peopleRead,
     ctx.payload.find({
       collection: 'contacts',
       depth: 0,
@@ -43,7 +45,7 @@ export async function getHomeData(ctx: PanelContext): Promise<HomeData> {
     countByStatus(ctx),
     countWhere({ createdAt: { greater_than_equal: since } }),
     countWhere({ and: [{ createdAt: { greater_than_equal: since } }, { channel: { equals: 'form' } }] }),
-    readSummaryContacts(ctx, {}, ACTIVITY_READ, '-updatedAt'),
+    readSummaryContacts(ctx, {}, ACTIVITY_READ, '-updatedAt', peopleRead),
     ctx.payload.find({ collection: 'pages', depth: 0, limit: RECENT_PAGES, sort: '-updatedAt', ...access }),
     getWebFigures(ctx),
   ])

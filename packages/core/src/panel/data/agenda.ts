@@ -2,7 +2,7 @@ import type { Where } from 'payload'
 
 import type { PanelContext } from '../views/context.js'
 import { ACTIVITY_LIMIT, SANKEY_MIN, SUMMARY_WEEKS } from './constants.js'
-import { callerOf, readPeople } from './team.js'
+import { callerOf, type People, readPeople } from './team.js'
 import { addDays, dayOfStored, PANEL_TIMEZONE, todayIn, weekStartOf } from './today.js'
 import type { ActivityItem, AgendaSummary, ContactChannel, ContactStatus, StatusCounts } from './types.js'
 
@@ -173,10 +173,11 @@ export async function readSummaryContacts(
   where: Where,
   limit: number,
   sort: string = '-createdAt',
+  peopleRead: Promise<People> = readPeople(ctx.payload),
 ): Promise<SummaryContact[]> {
   const access = { overrideAccess: false, user: callerOf(ctx) } as const
   const [people, found] = await Promise.all([
-    readPeople(ctx.payload),
+    peopleRead,
     ctx.payload.find({
       collection: 'contacts',
       depth: 0,
@@ -207,7 +208,7 @@ export async function readSummaryContacts(
  * the newest first, among those created in the last SUMMARY_WEEKS weeks (plus a day of margin), modified in the last 90
  * days or still open. `summarize` narrows them down to the exact periods.
  */
-export async function getAgendaSummary(ctx: PanelContext): Promise<AgendaSummary> {
+export async function getAgendaSummary(ctx: PanelContext, peopleRead?: Promise<People>): Promise<AgendaSummary> {
   const today = todayIn(PANEL_TIMEZONE, ctx.now)
   const createdSince = `${addDays(weekStartOf(today), -7 * (SUMMARY_WEEKS - 1) - 1)}T00:00:00.000Z`
   const updatedSince = `${addDays(today, -RESPONSE_DAYS - 1)}T00:00:00.000Z`
@@ -223,6 +224,8 @@ export async function getAgendaSummary(ctx: PanelContext): Promise<AgendaSummary
         ],
       },
       SUMMARY_READ_LIMIT,
+      undefined,
+      peopleRead,
     ),
   ])
   return summarize(contacts, byStatus, ctx.now)

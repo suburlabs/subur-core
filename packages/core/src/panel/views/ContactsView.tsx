@@ -5,6 +5,7 @@ import { getAgendaSummary } from '../data/agenda.js'
 import { getBoardData } from '../data/board.js'
 import { getCalendarData } from '../data/calendar.js'
 import { getContactsData } from '../data/contacts.js'
+import { readPeople } from '../data/team.js'
 import type { ContactsTab } from '../data/types.js'
 import { panelLocaleOf, stringsFor } from '../i18n/strings.js'
 import { AGENDA_VIEWS, type AgendaView } from '../screens/contactFormat.js'
@@ -48,11 +49,13 @@ export async function ContactsView(view: AdminViewServerProps): Promise<JSX.Elem
   const ctx = panelContextOf(view)
   const language = view.initPageResult.req.i18n.language
   const query = contactsQueryOf(view.searchParams)
+  // The team's names, read once for the list and the view on top of it.
+  const people = readPeople(ctx.payload)
   const [data, summary, board, calendar] = await Promise.all([
-    getContactsData(ctx, query),
-    query.view === 'summary' ? getAgendaSummary(ctx) : undefined,
-    query.view === 'board' ? getBoardData(ctx) : undefined,
-    query.view === 'calendar' ? getCalendarData(ctx, query.month) : undefined,
+    getContactsData(ctx, query, people),
+    query.view === 'summary' ? getAgendaSummary(ctx, people) : undefined,
+    query.view === 'board' ? getBoardData(ctx, people) : undefined,
+    query.view === 'calendar' ? getCalendarData(ctx, query.month, people) : undefined,
   ])
   return (
     <PanelFrame view={view}>

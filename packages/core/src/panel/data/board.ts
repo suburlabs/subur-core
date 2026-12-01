@@ -2,7 +2,7 @@ import type { Contact } from '../../types/subur-types.js'
 import type { PanelContext } from '../views/context.js'
 import { BOARD_CLOSED_DAYS, BOARD_LIMIT } from './constants.js'
 import { toRow } from './contacts.js'
-import { callerOf, readPeople } from './team.js'
+import { callerOf, type People, readPeople } from './team.js'
 import { addDays, PANEL_TIMEZONE, startOfDay, todayIn } from './today.js'
 import type { BoardData, ContactRow, ContactStatus } from './types.js'
 
@@ -26,10 +26,10 @@ function closedOn(doc: Contact): string {
  * writes `updatedAt`, so only the closed ones changed since the window opened are read. Above BOARD_LIMIT cards, the most
  * recent ones and `truncated`.
  */
-export async function getBoardData(ctx: PanelContext): Promise<BoardData> {
+export async function getBoardData(ctx: PanelContext, peopleRead: Promise<People> = readPeople(ctx.payload)): Promise<BoardData> {
   const closedSince = addDays(todayIn(PANEL_TIMEZONE, ctx.now), -(BOARD_CLOSED_DAYS - 1))
   const [people, found] = await Promise.all([
-    readPeople(ctx.payload),
+    peopleRead,
     ctx.payload.find({
       collection: 'contacts',
       depth: 0,

@@ -1,7 +1,7 @@
 import type { PanelContext } from '../views/context.js'
 import { UNDATED_LIMIT } from './constants.js'
 import { toRow } from './contacts.js'
-import { callerOf, readPeople } from './team.js'
+import { callerOf, type People, readPeople } from './team.js'
 import { addDays, endOfDayStored, PANEL_TIMEZONE, todayIn, weekStartOf } from './today.js'
 import type { CalendarData, ContactStatus } from './types.js'
 
@@ -22,12 +22,16 @@ export function monthGridOf(month: string): { first: string; last: string } {
  * follow-up, with how many there are in all. A follow-up is a day
  * stored as a timestamp whose UTC date is the day (see `today.ts`), so the grid is compared by UTC dates.
  */
-export async function getCalendarData(ctx: PanelContext, month: string | null): Promise<CalendarData> {
+export async function getCalendarData(
+  ctx: PanelContext,
+  month: string | null,
+  peopleRead: Promise<People> = readPeople(ctx.payload),
+): Promise<CalendarData> {
   const shown = calendarMonthOf(month, ctx.now)
   const { first, last } = monthGridOf(shown)
   const access = { overrideAccess: false, user: callerOf(ctx) } as const
   const [people, dated, undated] = await Promise.all([
-    readPeople(ctx.payload),
+    peopleRead,
     ctx.payload.find({
       collection: 'contacts',
       depth: 0,
