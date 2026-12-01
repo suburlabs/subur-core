@@ -60,7 +60,7 @@ const LANGUAGES: readonly { locale: PanelLocale; name: string }[] = [
 
 const ROLE_KEYS = { admin: 'teamRoleAdmin', member: 'teamRoleMember' } as const
 
-/** The shortest new password the screen sends. The engine's own rule is looser (3); this one is the panel's. */
+/** The shortest new password the screen sends. The engine applies its own minimum; this one is the panel's. */
 export const PASSWORD_MIN_LENGTH = 10
 
 const isLocale = (value: string): value is PanelLocale => LANGUAGES.some((language) => language.locale === value)

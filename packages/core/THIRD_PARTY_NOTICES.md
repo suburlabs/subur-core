@@ -7,7 +7,8 @@ their own licences in their packages.
 ## ReUI
 
 - Source: https://reui.io (registry `https://reui.io/r/radix-nova/{name}.json`), https://github.com/keenthemes/reui
-- Files: `src/panel/reui/**` (compiled to `dist/panel/reui/**`)
+- Files: `src/panel/reui/**` (compiled to `dist/panel/reui/**`, except `event-calendar/event-calendar-nav.tsx`: it is
+  kept in the source with its set, but no published module imports it, so it is not built and not shipped)
 - Licence: MIT
 
 ```text
@@ -26,7 +27,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 - Source: https://ui.shadcn.com, https://github.com/shadcn-ui/ui
 - Files: the admin panel's `src/panel/ui/**` and `src/panel/hooks/**`, and the public site's `src/components/ui/**`
-  (compiled to the same paths under `dist/`)
+  (compiled to the same paths under `dist/`, except the admin panel's `ui/calendar.tsx`: it is kept in the source for a
+  later feature, but no published module imports it, so it is not built and not shipped)
 - Licence: MIT
 
 ```text
