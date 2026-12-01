@@ -49,7 +49,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
 
   const weeklyTotal = weekly.reduce((sum, week) => sum + week.count, 0)
   const current = weekly.at(-1)
-  const inProgress = current?.inProgress ? fill(strings.summaryWeekInProgress, { date: day(current.weekStart) }) : undefined
+  const inProgress = current?.inProgress ? fill(strings.chartInProgress, { date: day(current.weekStart) }) : undefined
 
   const channelTotal = CHANNELS.reduce((sum, channel) => sum + summary.byChannel[channel], 0)
   const channels = [...CHANNELS].sort((a, b) => summary.byChannel[b] - summary.byChannel[a])
@@ -122,7 +122,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             table={{
               foot: [strings.summaryTotal, weeklyTotal],
               head: [strings.summaryWeek, strings.summaryContacts],
-              rows: weekly.map((week) => [week.inProgress ? fill(strings.summaryWeekInProgress, { date: day(week.weekStart) }) : day(week.weekStart), week.count]),
+              rows: weekly.map((week) => [week.inProgress ? fill(strings.chartInProgress, { date: day(week.weekStart) }) : day(week.weekStart), week.count]),
             }}
             testId="summary-weekly"
             title={strings.summaryWeeklyTitle}

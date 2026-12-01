@@ -8,19 +8,6 @@ import { Timeline, TimelineContent, TimelineHeader, TimelineIndicator, TimelineI
 import { contactFormatOf } from './contactFormat.js'
 import { statusLabel } from './StatusPill.js'
 
-const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ['day', 24 * 60],
-  ['hour', 60],
-  ['minute', 1],
-]
-
-/** «fa 2 hores»: the largest whole unit, at least a minute ago. */
-function ago(locale: PanelLocale, at: string, now: string): string {
-  const minutes = Math.max(1, Math.floor((Date.parse(now) - Date.parse(at)) / 60_000))
-  const [unit, size] = UNITS.find(([, size]) => minutes >= size) ?? (UNITS[2] as [Intl.RelativeTimeFormatUnit, number])
-  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-Math.floor(minutes / size), unit)
-}
-
 /**
  * The latest things that happened in the agenda, newest first: a contact that arrived (and by which channel) or one that
  * changed status (and who changed it). `now` is the request's time, so «fa 2 hores» reads the same on server and client.
@@ -47,7 +34,7 @@ export function ActivityList({ items, locale, now, strings }: { items: ActivityI
             </TimelineHeader>
             <TimelineContent className="flex flex-wrap gap-x-2">
               <time dateTime={item.at} title={format.dateTime(item.at)}>
-                {ago(locale, item.at, now)}
+                {format.ago(item.at)}
               </time>
               {detail && (
                 <>

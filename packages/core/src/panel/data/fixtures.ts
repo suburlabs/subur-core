@@ -1,4 +1,4 @@
-// Fixed, invented data for testing and previewing the screens without a database. Nobody here exists.
+// Fixed, invented data for testing the screens without a database. Nobody here exists.
 import type {
   ActivityItem,
   AgendaSummary,

@@ -82,7 +82,7 @@ describe('home screen', () => {
     expect(screen.getByTestId('web-daily-chart').dataset.inProgress).toBe('true')
     expect(card('web-daily').getByText(ca.homeVisitsInProgress)).toBeTruthy()
     await chartsLoaded()
-    expect(dailyTable().getByText(fill(ca.summaryWeekInProgress, { date: '15 de gen.' }))).toBeTruthy()
+    expect(dailyTable().getByText(fill(ca.chartInProgress, { date: '15 de gen.' }))).toBeTruthy()
     cleanup()
 
     // A series that ends yesterday: nothing is in progress, and the panel says nothing of the kind.

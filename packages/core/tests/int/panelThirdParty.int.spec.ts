@@ -78,25 +78,26 @@ describe('panel third-party components', () => {
     }
   })
 
-  it('the temporary preview view is registered only with SUBUR_PANEL_PREVIEW=1', async () => {
+  it('ships no preview view', async () => {
+    // The temporary preview of the stock components (dashboard visual pass) is gone: no registered view, no switch for it.
     const { buildSuburConfig } = await import('../../src/config/index.js')
     const { siteConfig } = await import('../fixtures/app/src/site/site.config.js')
-    const baseDir = at('tests/fixtures/app/src')
-    const viewsWith = async (value: string | undefined) => {
-      const before = process.env.SUBUR_PANEL_PREVIEW
-      if (value === undefined) delete process.env.SUBUR_PANEL_PREVIEW
-      else process.env.SUBUR_PANEL_PREVIEW = value
-      try {
-        return (await buildSuburConfig(siteConfig, { baseDir })).admin.components?.views ?? {}
-      } finally {
-        if (before === undefined) delete process.env.SUBUR_PANEL_PREVIEW
-        else process.env.SUBUR_PANEL_PREVIEW = before
-      }
+    const before = process.env.SUBUR_PANEL_PREVIEW
+    process.env.SUBUR_PANEL_PREVIEW = '1'
+    try {
+      const views = (await buildSuburConfig(siteConfig, { baseDir: at('tests/fixtures/app/src') })).admin.components?.views ?? {}
+      expect(Object.keys(views)).toContain('contacts')
+      const named = Object.entries(views).filter(([key, view]) => /preview/i.test(key) || /preview/i.test(JSON.stringify(view)))
+      expect(named).toEqual([])
+    } finally {
+      if (before === undefined) delete process.env.SUBUR_PANEL_PREVIEW
+      else process.env.SUBUR_PANEL_PREVIEW = before
     }
-    expect((await viewsWith('1')).preview).toEqual({ Component: '@suburlabs/core/admin#PreviewView', path: '/preview' })
-    expect(await viewsWith(undefined)).not.toHaveProperty('preview')
-    expect(await viewsWith('0')).not.toHaveProperty('preview')
-    expect(await viewsWith(undefined)).toHaveProperty('contacts')
+    const sources = walk(at('src')).filter((file) => /\.(ts|tsx)$/.test(file))
+    expect(sources.length).toBeGreaterThan(50)
+    expect(sources.filter((file) => readFileSync(file, 'utf8').includes('SUBUR_PANEL_PREVIEW')).map((file) => path.relative(PKG, file))).toEqual([])
+    expect(existsSync(at('src/panel/views/PreviewView.tsx'))).toBe(false)
+    expect(existsSync(at('src/panel/screens/PreviewScreen.tsx'))).toBe(false)
   })
 
   it("no screen uses ReUI's solid state badges or its focus and invert outlines", () => {

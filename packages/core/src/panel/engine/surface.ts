@@ -88,8 +88,8 @@ export const ENGINE_SURFACE: {
     {
       name: 'engine-toast',
       description:
-        "A toast raised through the engine's toast function (`toast` from its UI package) shows in the container the engine mounts on every admin page, with its action; our screens raise theirs that way (`useNotify`). The engine's toasts are unstyled by the toast library, carry its class names for the item and its types, and render the action as the library's `[data-button]`, which panel-engine.css styles.",
-      test: 'packages/core/tests/int/panelNotify.int.spec.tsx',
+        "A toast raised through the engine's toast function (`toast` from its UI package, which our screens reach through `useNotify`) shows in the container the engine mounts on every admin page, with its action: the agenda's move toast appears in the browser and its «Undo» button puts the card back. The action is the toast library's `[data-button]`, laid out on one line by panel-engine.css.",
+      test: 'examples/demo/tests/e2e/agendaViews.e2e.spec.ts',
     },
     {
       name: 'language-cookie',

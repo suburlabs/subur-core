@@ -6,6 +6,8 @@ import { fill, type PanelKey, type PanelLocale, type PanelStrings } from '../i18
 
 /** How the screens write a contact's channel, dates and waiting time, in the panel's time zone. */
 export type ContactFormat = {
+  /** «fa 2 hores»: how long ago, in the same units as `waiting`. */
+  ago: (iso: string) => string
   channel: (channel: ContactChannel) => string
   date: (iso: string) => string
   dateTime: (iso: string) => string
@@ -26,26 +28,34 @@ export const channelLabel = (channel: ContactChannel, strings: PanelStrings): st
 
 const CLOSED: readonly ContactStatus[] = ['won', 'lost']
 
-/** «3 days»: the largest whole unit, in minutes, hours or days. */
-function waitedFor(locale: PanelLocale, from: string, now: string): string {
+/** The time from `from` to `now` in its largest whole unit (minutes under an hour, hours under a day, then days), at least a minute. */
+function elapsed(from: string, now: string): [number, 'day' | 'hour' | 'minute'] {
   const minutes = Math.max(1, Math.floor((Date.parse(now) - Date.parse(from)) / 60_000))
-  const [value, unit]: [number, 'day' | 'hour' | 'minute'] =
-    minutes < 60 ? [minutes, 'minute'] : minutes < 24 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / (24 * 60)), 'day']
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
+  return minutes < 60 ? [minutes, 'minute'] : minutes < 24 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / (24 * 60)), 'day']
 }
 
 /** `now` is the request's time (ISO), so relative times come out the same on the server and in the browser. */
 export function contactFormatOf(locale: PanelLocale, now: string, strings: PanelStrings): ContactFormat {
   const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: PANEL_TIMEZONE })
   const dateTime = new Intl.DateTimeFormat(locale, { day: 'numeric', hour: '2-digit', minute: '2-digit', month: 'short', timeZone: PANEL_TIMEZONE })
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  /** «3 days». */
+  const waitedFor = (from: string) => {
+    const [value, unit] = elapsed(from, now)
+    return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
+  }
   return {
+    ago: (iso) => {
+      const [value, unit] = elapsed(iso, now)
+      return relative.format(-value, unit)
+    },
     channel: (channel) => channelLabel(channel, strings),
     date: (iso) => date.format(new Date(iso)),
     dateTime: (iso) => dateTime.format(new Date(iso)),
     waiting: (row) =>
       CLOSED.includes(row.status)
         ? fill(strings.contactClosedOn, { date: date.format(new Date(row.waitingSince)) })
-        : fill(strings.contactWaiting, { time: waitedFor(locale, row.waitingSince, now) }),
+        : fill(strings.contactWaiting, { time: waitedFor(row.waitingSince) }),
   }
 }
 

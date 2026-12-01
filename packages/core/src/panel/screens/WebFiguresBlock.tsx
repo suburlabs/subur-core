@@ -131,7 +131,7 @@ function DailyVisitors({ locale, strings, web }: { locale: PanelLocale; strings:
   const last = web.daily.length - 1
   const inProgress = web.lastDayInProgress && web.daily.length > 1
   const labelOf = (date: string, index: number) =>
-    inProgress && index === last ? fill(strings.summaryWeekInProgress, { date: day(date) }) : day(date)
+    inProgress && index === last ? fill(strings.chartInProgress, { date: day(date) }) : day(date)
   const total = web.daily.reduce((sum, point) => sum + point.visitors, 0)
   const today = web.daily.at(-1)
   return (

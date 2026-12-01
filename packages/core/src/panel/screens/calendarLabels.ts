@@ -20,42 +20,27 @@ export function monthTitleOf(locale: PanelLocale, date: Date): string {
 }
 
 /**
- * The stock calendar's labels, formats and formatters in the panel's language, for what its month view shows or announces.
- * A follow-up is a day, so its "time" is the day itself (the chip shows none; its name and the drop announcement say the
- * day). At phone width the panel lists the month itself (`CalendarDayList`).
+ * The stock calendar's labels, formats and formatters in the panel's language, for what its month view shows or announces
+ * (the only view the panel renders; its own header replaces the stock navigation). A follow-up is a day, so its "time" is
+ * the day itself (the chip shows none; its name and the drop announcement say the day). At phone width the panel lists the month itself (`CalendarDayList`).
  */
 export function calendarI18nOf(locale: PanelLocale, strings: PanelStrings): EventCalendarI18nOverrides {
   const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: PANEL_TIMEZONE })
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: PANEL_TIMEZONE })
-  const lastDayOf = (end: Date) => new Date(end.getTime() - 1)
   return {
     formats: {
-      dayAria: 'PPPP',
       moreDayHeader: DAY_HEADER[locale],
       monthCellAriaLabel: 'PPPP',
       monthDayHeader: 'EEE',
       monthDayHeaderNarrow: 'EEEEE',
     },
     functions: {
-      formatDayRange: (range) => `${day.format(range.start)} – ${day.format(lastDayOf(range.end))}`,
-      formatEventTime: (start, end, allDay) => (allDay ? day.format(start) : `${time.format(start)} – ${time.format(end)}`),
+      // Every event is a follow-up, a whole day (given as a day-long timed event): its "time" is its day.
+      formatEventTime: (start) => day.format(start),
       formatTitle: (_, { date }) => monthTitleOf(locale, date),
     },
     labels: {
-      allDay: strings.contactFollowUp,
-      continues: strings.calendarContinues,
       dropNotAllowed: strings.calendarDropNotAllowed,
-      event: strings.calendarFollowUp,
-      eventDetails: (title) => title,
-      events: (count) => fill(strings.calendarCount, { count }),
-      loading: strings.calendarLoading,
       more: (count) => fill(strings.calendarMore, { count }),
-      moreCompact: (count) => `+${count}`,
-      next: strings.calendarNext,
-      noEvents: strings.calendarNoEvents,
-      previous: strings.calendarPrevious,
-      today: strings.calendarToday,
-      toggleDayEvents: (count) => fill(strings.calendarCount, { count }),
     },
   }
 }
