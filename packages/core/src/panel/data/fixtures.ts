@@ -208,6 +208,7 @@ export const emptyHome: HomeData = {
   contacts: { received28d: 0, todo: 0, viaForm28d: 0 },
   recentPages: [],
   today: [],
+  todayTotal: 0,
   userName: 'Ada Prova',
   web: webDisconnected,
 }
@@ -221,6 +222,7 @@ export const fullHome: HomeData = {
     { href: '/admin/collections/pages/2', id: 2, title: 'Serveis', updatedAt: '2026-01-13T17:20:00.000Z' },
   ],
   today: contactRows.slice(0, 3),
+  todayTotal: 3,
   userName: 'Ada Prova',
   web: webOk,
 }

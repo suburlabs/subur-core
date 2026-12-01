@@ -59,6 +59,7 @@ export async function getHomeData(ctx: PanelContext): Promise<HomeData> {
       updatedAt: page.updatedAt,
     })),
     today: today.docs.map((doc) => toRow(doc, people)),
+    todayTotal: today.totalDocs,
     userName: ctx.user.name?.trim() || '',
     web,
   }

@@ -110,7 +110,10 @@ export type HomeData = {
   byStatus: StatusCounts
   contacts: { received28d: number; todo: number; viaForm28d: number }
   recentPages: { href: string; id: number; title: string; updatedAt: string }[]
+  /** The first TODAY_LIMIT contacts due today, oldest first. */
   today: ContactRow[]
+  /** Every contact due today, the ones past the limit included. */
+  todayTotal: number
   userName: string
   web: WebFigures
 }

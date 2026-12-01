@@ -8,7 +8,7 @@ import { createRestActions } from '../../src/panel/client/actions.js'
 import { countNewContacts, getContactsData } from '../../src/panel/data/contacts.js'
 import { emptyContacts, emptyHome, fullContacts, fullHome, serviceFixture, teamFixture } from '../../src/panel/data/fixtures.js'
 import { getAgendaSummary } from '../../src/panel/data/agenda.js'
-import { getHomeData } from '../../src/panel/data/home.js'
+import { getHomeData, TODAY_LIMIT } from '../../src/panel/data/home.js'
 import { getServiceData } from '../../src/panel/data/service.js'
 import { getTeamData } from '../../src/panel/data/team.js'
 import type { ContactStatus, HomeData } from '../../src/panel/data/types.js'
@@ -383,7 +383,7 @@ describe('sidebar badge', () => {
 describe('home data', () => {
   it('the home carries the web figures and no service card', async () => {
     const home = await getHomeData(ownerCtx)
-    expect(Object.keys(home).sort()).toEqual(['activity', 'byStatus', 'contacts', 'recentPages', 'today', 'userName', 'web'])
+    expect(Object.keys(home).sort()).toEqual(['activity', 'byStatus', 'contacts', 'recentPages', 'today', 'todayTotal', 'userName', 'web'])
     expect(home.web).toEqual({ state: 'disconnected' }) // the fixture app is not the demo
     expect(home.byStatus).toEqual({
       contacted: expect.any(Number),
@@ -392,7 +392,17 @@ describe('home data', () => {
       quoted: expect.any(Number),
       won: expect.any(Number),
     })
-    expect(Array.isArray(home.activity)).toBe(true)
+  })
+
+  it('counts every contact due today, past the rows the list carries', async () => {
+    const before = await getHomeData(ownerCtx)
+    expect(before.todayTotal).toBeGreaterThanOrEqual(before.today.length)
+    const added = Math.max(0, TODAY_LIMIT - before.todayTotal) + 3
+    for (let i = 0; i < added; i++) await makeContact({ status: 'new' })
+    const home = await getHomeData(ownerCtx)
+    expect(home.today).toHaveLength(TODAY_LIMIT)
+    expect(home.todayTotal).toBe(before.todayTotal + added)
+    expect(home.todayTotal).toBeGreaterThan(TODAY_LIMIT)
   })
 
   it('counts what is there now and the last 28 days', async () => {

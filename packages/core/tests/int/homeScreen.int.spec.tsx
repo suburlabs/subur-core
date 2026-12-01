@@ -226,7 +226,7 @@ describe('home screen', () => {
   it('beside the chart, today lists whole compact rows up to its cap and says how many more wait', () => {
     expect(TODAY_BESIDE_CHART).toBeGreaterThanOrEqual(2)
     const waiting = TODAY_BESIDE_CHART + 2
-    show({ ...fullHome, today: todayOf(waiting) })
+    show({ ...fullHome, today: todayOf(waiting), todayTotal: waiting })
     const today = screen.getByTestId('home-today')
     const rows = [...today.querySelectorAll('[role="listitem"]')]
     expect(rows).toHaveLength(waiting)
@@ -242,13 +242,33 @@ describe('home screen', () => {
     ])
     cleanup()
 
-    show({ ...fullHome, today: todayOf(TODAY_BESIDE_CHART) })
+    show({ ...fullHome, today: todayOf(TODAY_BESIDE_CHART), todayTotal: TODAY_BESIDE_CHART })
     expect(within(screen.getByTestId('home-today')).queryByTestId('today-more')).toBeNull()
     expect(screen.getByTestId('home-today').querySelectorAll('[data-past-cap]')).toHaveLength(0)
   })
 
+  it('counts every contact due, not only the rows the reader sent', () => {
+    // The reader sends at most its limit of rows; the badge and the «more» lines count from the true total.
+    show({ ...fullHome, today: todayOf(4), todayTotal: 80 })
+    const today = screen.getByTestId('home-today')
+    expect(today.querySelectorAll('[role="listitem"]')).toHaveLength(4)
+    expect(within(today).getByText('80')).toBeTruthy()
+    // From 1024 px the card draws TODAY_BESIDE_CHART rows; below, every row the reader sent.
+    expect(within(today).getByTestId('today-more').textContent).toBe(fill(ca.homeTodayMore, { count: 80 - TODAY_BESIDE_CHART }))
+    expect(within(today).getByTestId('today-more-narrow').textContent).toBe(fill(ca.homeTodayMore, { count: 76 }))
+    cleanup()
+
+    // Wide, the four rows fit: one line, at every width.
+    show({ ...fullHome, today: todayOf(4), todayTotal: 80, web: webDisconnected })
+    const wide = screen.getByTestId('home-today')
+    expect(within(wide).getByText('80')).toBeTruthy()
+    expect(within(wide).getByTestId('today-more').textContent).toBe(fill(ca.homeTodayMore, { count: 76 }))
+    expect(within(wide).getByTestId('today-more').className).not.toContain('hidden')
+    expect(within(wide).queryByTestId('today-more-narrow')).toBeNull()
+  })
+
   it('without visits, today is wide and keeps its full rows', () => {
-    show({ ...fullHome, today: todayOf(4), web: webDisconnected })
+    show({ ...fullHome, today: todayOf(4), todayTotal: 4, web: webDisconnected })
     const today = screen.getByTestId('home-today')
     expect(today.querySelectorAll('[role="listitem"]')).toHaveLength(4)
     expect(today.querySelectorAll('[data-compact-hidden]')).toHaveLength(0)

@@ -84,7 +84,7 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
       value={numberText(data.contacts.received28d, locale)}
     />
   )
-  const todayCard = <TodayCard format={format} layout={visits ? 'beside' : 'wide'} locale={locale} rows={data.today} strings={strings} />
+  const todayCard = <TodayCard format={format} layout={visits ? 'beside' : 'wide'} locale={locale} rows={data.today} strings={strings} total={data.todayTotal} />
   const web = <WebFiguresBlock locale={locale} strings={strings} web={data.web} />
 
   return (
@@ -184,8 +184,9 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
 
 /**
  * «Per fer avui». Below 1024 px every row, in full. From 1024 px, `beside` (next to the chart) draws at most
- * TODAY_BESIDE_CHART compact rows (the subject line goes), and `wide` at most TODAY_WIDE full rows in two columns; the
- * rows past the cap are counted in one line above the footer link. Only whole rows: nothing scrolls inside the card.
+ * TODAY_BESIDE_CHART compact rows (the subject line goes), and `wide` at most TODAY_WIDE full rows in two columns. The
+ * badge counts every contact due (`total`; the reader sends at most TODAY_LIMIT rows), and the contacts not drawn at the
+ * current width are counted in one line above the footer link. Only whole rows: nothing scrolls inside the card.
  */
 function TodayCard({
   format,
@@ -193,23 +194,32 @@ function TodayCard({
   locale,
   rows,
   strings,
+  total,
 }: {
   format: ContactFormat
   layout: 'beside' | 'wide'
   locale: PanelLocale
   rows: ContactRow[]
   strings: PanelStrings
+  total: number
 }): JSX.Element {
   const cap = layout === 'beside' ? TODAY_BESIDE_CHART : TODAY_WIDE
-  const more = rows.length - cap
+  // Not drawn from 1024 px (past the cap) and below it (past the rows the reader sent).
+  const moreWide = total - Math.min(rows.length, cap)
+  const moreNarrow = total - rows.length
+  const moreLine = (count: number, className: string | undefined, testId: string) => (
+    <p className={cn('text-sm text-muted-foreground', className)} data-testid={testId}>
+      {fill(strings.homeTodayMore, { count: numberText(count, locale) })}
+    </p>
+  )
   return (
     <Card data-testid="home-today">
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
           <BlockTitle>{strings.homeTodayTitle}</BlockTitle>
-          {rows.length > 0 && (
+          {total > 0 && (
             <Badge className="tabular-nums" size="lg" variant="warning-light">
-              {numberText(rows.length, locale)}
+              {numberText(total, locale)}
             </Badge>
           )}
         </div>
@@ -248,11 +258,14 @@ function TodayCard({
         href={agendaHref(AGENDA, AGENDA_START)}
         label={strings.homeOpenAgenda}
         note={
-          more > 0 ? (
-            <p className="hidden text-sm text-muted-foreground @min-[1024px]:block" data-testid="today-more">
-              {fill(strings.homeTodayMore, { count: numberText(more, locale) })}
-            </p>
-          ) : undefined
+          moreWide === moreNarrow ? (
+            moreWide > 0 ? moreLine(moreWide, undefined, 'today-more') : undefined
+          ) : (
+            <>
+              {moreNarrow > 0 && moreLine(moreNarrow, '@min-[1024px]:hidden', 'today-more-narrow')}
+              {moreWide > 0 && moreLine(moreWide, 'hidden @min-[1024px]:block', 'today-more')}
+            </>
+          )
         }
       />
     </Card>
