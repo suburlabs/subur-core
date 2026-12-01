@@ -71,11 +71,29 @@ describe('panel third-party components', () => {
     expect((fromRecharts('react-is/package.json') as { version: string }).version).toBe((fromCore('react/package.json') as { version: string }).version)
   })
 
-  it('every runtime dependency these components brought is pinned to an exact version', () => {
-    const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8')) as { dependencies: Record<string, string> }
-    for (const name of ['@date-fns/tz', '@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities', 'date-fns', 'react-day-picker', 'react-is', 'recharts']) {
+  it('every dependency these components brought is pinned to an exact version', () => {
+    const pkg = JSON.parse(readFileSync(at('package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> }
+    for (const name of ['@date-fns/tz', '@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities', 'date-fns', 'react-is', 'recharts']) {
       expect(pkg.dependencies[name], name).toMatch(/^\d+\.\d+\.\d+$/)
     }
+    // The stock day picker (`ui/calendar.tsx`) is kept with its set, but no shipped module imports it: only the typecheck
+    // needs its package, so it is a development dependency (see the test below).
+    expect(pkg.dependencies).not.toHaveProperty('react-day-picker')
+    expect(pkg.devDependencies['react-day-picker']).toMatch(/^\d+\.\d+\.\d+$/)
+  })
+
+  it('the built package never imports react-day-picker, a development dependency', () => {
+    // The day a shipped screen imports `ui/calendar`, this turns red: move react-day-picker back to `dependencies`.
+    const built = walk(at('dist')).filter((file) => file.endsWith('.js'))
+    expect(built.length).toBeGreaterThan(50)
+    const offenders = built.flatMap((file) =>
+      specifiers(file)
+        .filter((spec) => /^react-day-picker(?:\/|$)/.test(spec))
+        .map((spec) => `${path.relative(PKG, file)}: ${spec}`),
+    )
+    expect(offenders).toEqual([])
+    // The scan reads what it is looking for: the source of the stock day picker imports it.
+    expect(specifiers(at('src/panel/ui/calendar.tsx')).some((spec) => spec === 'react-day-picker')).toBe(true)
   })
 
   it('ships no preview view', async () => {

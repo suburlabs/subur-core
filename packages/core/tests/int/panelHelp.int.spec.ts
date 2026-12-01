@@ -80,6 +80,15 @@ describe('help guides', () => {
     }
   })
 
+  it('the visits definition names its period, the 28 days the home counts', () => {
+    const period = { ca: 'últims 28 dies', en: 'last 28 days', es: 'últimos 28 días' }
+    for (const l of LOCALES) {
+      const visits = guide(l, 'how-figures-are-counted').steps.find((step) => step.includes(panelStrings[l].homeVisitors))
+      expect(visits, l).toBeDefined()
+      expect(visits, l).toContain(period[l])
+    }
+  })
+
   it('the board and calendar guide names their controls and says where the closed contacts and the undo are', () => {
     const named: PanelKey[] = ['navContacts', 'agendaViewBoard', 'agendaViewCalendar', 'boardMoveTo', 'contactStatusWon', 'contactStatusLost', 'calendarUndatedTitle', 'contactFollowUp', 'agendaUndo']
     for (const l of LOCALES) {

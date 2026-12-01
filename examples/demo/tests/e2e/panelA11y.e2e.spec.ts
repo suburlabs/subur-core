@@ -289,7 +289,7 @@ test.describe('panel accessibility', () => {
 
       await open(page, '/admin/contacts', ['contacts-screen'], theme)
       // Hydrated first: a click on the server-drawn button before the browser takes over opens nothing.
-      await page.waitForLoadState('networkidle')
+      await navHydrated(page)
       await page.getByTestId('contact-new').click()
       const newContact = page.getByRole('dialog')
       await expect(newContact).toBeVisible()
@@ -302,7 +302,7 @@ test.describe('panel accessibility', () => {
       await expect(newContact).toHaveCount(0)
 
       await open(page, '/admin/team', ['team-screen'], theme)
-      await page.waitForLoadState('networkidle')
+      await navHydrated(page)
       await page.getByTestId('team-invite').click()
       const invite = page.getByTestId('invite-dialog')
       await expect(invite).toBeVisible()
@@ -519,6 +519,35 @@ test.describe('panel accessibility', () => {
       expect(found, `axe in the ${theme} theme`).toEqual([])
     })
   }
+
+  test('from the keyboard, the home without visits and the own account are walked with the focus always visible', async ({ page }) => {
+    await login({ page, user: OWNER })
+    await setTheme(page, 'light')
+    // The home on this server: today (wide), then the contacts card, then the footer links of the last row.
+    await navHydrated(page)
+    const home = page.getByTestId('home-screen')
+    const stops: [Locator, string][] = [
+      [home.getByTestId('home-today').getByRole('link').first(), 'the first contact of today'],
+      [home.getByTestId('home-today').getByRole('link', { name: en.homeOpenAgenda }), '«Open the agenda»'],
+      [home.getByTestId('home-contacts').getByRole('link'), 'the contacts card'],
+      [home.getByTestId('home-pages').getByRole('link', { name: en.homePagesAll }), '«All pages»'],
+      [home.getByTestId('home-ring').getByRole('link', { name: en.homeRingLink }), '«See the summary»'],
+      [home.getByTestId('home-activity').getByRole('link', { name: en.homeActivityLink }), '«See the board»'],
+    ]
+    for (const [target, step] of stops) {
+      await tabTo(page, target, `home: reach ${step}`)
+      await expectFocusVisible(page, `home: ${step}`)
+    }
+
+    // The own account, in the order of its forms: the profile, then the password.
+    await open(page, '/admin/me', ['account-screen'], 'light')
+    await navHydrated(page)
+    const account = page.getByTestId('account-screen')
+    for (const id of ['account-name', 'account-save', 'account-password', 'account-password-repeat', 'account-change-password']) {
+      await tabTo(page, account.getByTestId(id), `account: reach ${id}`)
+      await expectFocusVisible(page, `account: ${id}`)
+    }
+  })
 
   test("from the keyboard, a follow-up's date changes from the calendar through its contact", async ({ page }) => {
     await login({ page, user: OWNER })

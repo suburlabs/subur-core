@@ -170,6 +170,12 @@ test.describe('the public demo', () => {
 
 test.describe('without the demo', () => {
   test.skip(DEMO, 'Runs against the usual server, without SUBUR_DEMO.')
+  // Signs in as the demo's owner, as the demo does: the panel must have been seeded.
+  test.beforeAll(async () => {
+    const payload = await getPayload({ config })
+    const { totalDocs } = await payload.count({ collection: 'users', where: { email: { equals: owner.email } } })
+    if (totalDocs === 0) throw new Error('The seeded demo owner is missing: run `pnpm seed:panel` first.')
+  })
 
   test('the home says the visits are not connected and shows no sample', async ({ page }) => {
     await login({ page, user: owner })
