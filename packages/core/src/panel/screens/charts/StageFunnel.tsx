@@ -6,7 +6,7 @@ import { Funnel, FunnelChart } from 'recharts'
 import type { AgendaSummary } from '../../data/types.js'
 import type { PanelLocale, PanelStrings } from '../../i18n/strings.js'
 import { type ChartConfig, ChartContainer } from '../../ui/chart.js'
-import { shareText } from '../figureFormat.js'
+import { numberText, shareText } from '../figureFormat.js'
 import { FUNNEL_STAGES } from './palette.js'
 
 /** One stage's row height, the same for the drawn stage and its label beside it. */
@@ -25,7 +25,7 @@ export function StageFunnel({
   strings,
 }: {
   funnel: AgendaSummary['funnel']
-  locale?: PanelLocale
+  locale: PanelLocale
   strings: PanelStrings
 }): JSX.Element {
   const height = ROW * FUNNEL_STAGES.length
@@ -50,7 +50,7 @@ export function StageFunnel({
             <li className="flex flex-col justify-center whitespace-nowrap" key={key}>
               <span className="flex items-baseline gap-2 text-sm">
                 <span>{strings[label]}</span>
-                <span className="font-medium tabular-nums">{funnel[key]}</span>
+                <span className="font-medium tabular-nums">{numberText(funnel[key], locale)}</span>
               </span>
               {share && <span className="text-xs text-muted-foreground tabular-nums">{share}</span>}
             </li>

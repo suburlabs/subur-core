@@ -16,7 +16,7 @@ import { ChartCard } from './ChartCard.js'
 import { AreaTrendChart, ChartSlot, FlowChart, StageFunnel } from './charts/lazy.js'
 import { CHANNELS, FUNNEL_STAGES } from './charts/palette.js'
 import { channelLabel, contactFormatOf } from './contactFormat.js'
-import { dayLabel, percentText, shareText, TREND_PERCENT_MIN_BASE, trendText } from './figureFormat.js'
+import { dayLabel, numberText, percentText, shareText, TREND_PERCENT_MIN_BASE, trendText } from './figureFormat.js'
 import { GridCell } from './GridCell.js'
 import { StatCard } from './StatCard.js'
 import { CONTACT_STATUSES, statusLabel } from './StatusPill.js'
@@ -46,6 +46,8 @@ function durationParts(hours: number, locale: PanelLocale): { unit: string; valu
 export function AgendaSummaryView({ locale, now, strings, summary }: { locale: PanelLocale; now: string; strings: PanelStrings; summary: AgendaSummary }): JSX.Element {
   const format = contactFormatOf(locale, now, strings)
   const day = dayLabel(locale)
+  /** A count as every figure of the panel is written: thousands grouped, in the panel's language. */
+  const n = (value: number): string => numberText(value, locale)
   const { figures, funnel, response, weekly } = summary
 
   const weeklyTotal = weekly.reduce((sum, week) => sum + week.count, 0)
@@ -67,7 +69,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             label={strings.summaryTodoLabel}
             testId="summary-todo"
             tone="warm"
-            value={String(figures.todo)}
+            value={n(figures.todo)}
           />
         </GridCell>
         <GridCell className="@min-[1024px]:col-span-3">
@@ -76,7 +78,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             icon={<ClockIcon />}
             label={strings.summaryActiveLabel}
             testId="summary-active"
-            value={String(figures.active)}
+            value={n(figures.active)}
           />
         </GridCell>
         <GridCell className="@min-[1024px]:col-span-3">
@@ -87,7 +89,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             testId="summary-received"
             tone="muted"
             trend={trendText(figures.received7d, { locale })}
-            value={String(figures.received7d.current)}
+            value={n(figures.received7d.current)}
           />
         </GridCell>
         <GridCell className="@min-[1024px]:col-span-3">
@@ -97,7 +99,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             label={strings.summaryWonLabel}
             testId="summary-won"
             tone="ok"
-            value={String(figures.won90d.won)}
+            value={n(figures.won90d.won)}
             valueNote={fill(strings.summaryWonOf, { count: figures.won90d.closed })}
           />
         </GridCell>
@@ -110,6 +112,7 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
                   <AreaTrendChart
                     data={weekly.map((week) => ({ label: day(week.weekStart), value: week.count }))}
                     inProgressLabel={inProgress}
+                    locale={locale}
                     seriesLabel={strings.summaryContacts}
                   />
                 </ChartSlot>
@@ -118,12 +121,12 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
                 )}
               </div>
             }
-            lead={fill(strings.summaryWeeklyLead, { total: weeklyTotal })}
+            lead={fill(strings.summaryWeeklyLead, { total: n(weeklyTotal) })}
             strings={strings}
             table={{
-              foot: [strings.summaryTotal, weeklyTotal],
+              foot: [strings.summaryTotal, n(weeklyTotal)],
               head: [strings.summaryWeek, strings.summaryContacts],
-              rows: weekly.map((week) => [week.inProgress ? fill(strings.chartInProgress, { date: day(week.weekStart) }) : day(week.weekStart), week.count]),
+              rows: weekly.map((week) => [week.inProgress ? fill(strings.chartInProgress, { date: day(week.weekStart) }) : day(week.weekStart), n(week.count)]),
             }}
             testId="summary-weekly"
             title={strings.summaryWeeklyTitle}
@@ -158,12 +161,12 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
                 {channels.map((channel) => {
                   const count = summary.byChannel[channel]
                   return (
-                    <li className="grid grid-cols-[minmax(0,7rem)_minmax(2rem,1fr)_2rem] items-center gap-3 text-sm" data-channel={channel} key={channel}>
+                    <li className="grid grid-cols-[minmax(0,7rem)_minmax(2rem,1fr)_minmax(2rem,auto)] items-center gap-3 text-sm" data-channel={channel} key={channel}>
                       <span className="truncate">{channelLabel(channel, strings)}</span>
                       <span aria-hidden className="h-2 overflow-hidden rounded-full bg-muted">
                         <span className="block h-full rounded-full bg-chart-1" style={{ width: `${channelTotal > 0 ? (count / channelTotal) * 100 : 0}%` }} />
                       </span>
-                      <span className="text-right font-medium tabular-nums">{count}</span>
+                      <span className="text-right font-medium tabular-nums">{n(count)}</span>
                     </li>
                   )
                 })}
@@ -206,17 +209,17 @@ export function AgendaSummaryView({ locale, now, strings, summary }: { locale: P
             <ChartCard
               chart={
                 <ChartSlot height="h-64">
-                  <FlowChart flows={summary.flows} strings={strings} title={strings.summaryFlowTitle} />
+                  <FlowChart flows={summary.flows} locale={locale} strings={strings} title={strings.summaryFlowTitle} />
                 </ChartSlot>
               }
               lead={strings.summaryFlowLead}
               strings={strings}
               table={{
-                foot: [strings.summaryTotal, '', summary.flows.reduce((sum, flow) => sum + flow.count, 0)],
+                foot: [strings.summaryTotal, '', n(summary.flows.reduce((sum, flow) => sum + flow.count, 0))],
                 head: [strings.contactChannel, strings.summaryStatus, strings.summaryContacts],
                 rows: [...summary.flows]
                   .sort((a, b) => CHANNELS.indexOf(a.channel) - CHANNELS.indexOf(b.channel) || CONTACT_STATUSES.indexOf(a.status) - CONTACT_STATUSES.indexOf(b.status))
-                  .map((flow) => [format.channel(flow.channel), statusLabel(flow.status, strings), flow.count]),
+                  .map((flow) => [format.channel(flow.channel), statusLabel(flow.status, strings), n(flow.count)]),
               }}
               testId="summary-flow"
               title={strings.summaryFlowTitle}

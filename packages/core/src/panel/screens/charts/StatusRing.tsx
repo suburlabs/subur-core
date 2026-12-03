@@ -4,8 +4,9 @@ import type { JSX } from 'react'
 import { Pie, PieChart } from 'recharts'
 
 import type { ContactStatus, StatusCounts } from '../../data/types.js'
-import type { PanelStrings } from '../../i18n/strings.js'
+import type { PanelLocale, PanelStrings } from '../../i18n/strings.js'
 import { type ChartConfig, ChartContainer } from '../../ui/chart.js'
+import { numberText } from '../figureFormat.js'
 import { statusLabel } from '../StatusPill.js'
 import { CLOSED_COLOR, STAGE_COLORS } from './palette.js'
 
@@ -24,7 +25,7 @@ const config = {} satisfies ChartConfig
  * Every contact by status, now: a thin ring with 2 px gaps between segments and the open contacts (new, contacted and
  * quoted) in the centre, beside a legend that names each status and its count, so no figure depends on colour.
  */
-export function StatusRing({ counts, strings }: { counts: StatusCounts; strings: PanelStrings }): JSX.Element {
+export function StatusRing({ counts, locale, strings }: { counts: StatusCounts; locale: PanelLocale; strings: PanelStrings }): JSX.Element {
   const open = counts.new + counts.contacted + counts.quoted
   const total = SEGMENTS.reduce((sum, { status }) => sum + counts[status], 0)
   const segments =
@@ -53,7 +54,7 @@ export function StatusRing({ counts, strings }: { counts: StatusCounts; strings:
           </PieChart>
         </ChartContainer>
         <div className="absolute inset-0 grid place-content-center text-center" data-testid="status-ring-open">
-          <span className="font-serif text-4xl leading-none tabular-nums">{open}</span>
+          <span className="font-serif text-4xl leading-none tabular-nums">{numberText(open, locale)}</span>
           <span className="text-xs text-muted-foreground">{strings.ringOpen}</span>
         </div>
       </div>
@@ -62,7 +63,7 @@ export function StatusRing({ counts, strings }: { counts: StatusCounts; strings:
           <li className="flex items-center gap-2" key={status}>
             <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: color }} />
             <span>{statusLabel(status, strings)}</span>
-            <span className="ml-auto font-medium tabular-nums">{counts[status]}</span>
+            <span className="ml-auto font-medium tabular-nums">{numberText(counts[status], locale)}</span>
           </li>
         ))}
       </ul>

@@ -144,6 +144,7 @@ function DailyVisitors({ locale, strings, web }: { locale: PanelLocale; strings:
               data={web.daily.map((point) => ({ label: day(point.day), value: point.visitors }))}
               dots={false}
               inProgressLabel={inProgress && today ? labelOf(today.day, last) : undefined}
+              locale={locale}
               seriesLabel={strings.homeVisitors}
             />
           </ChartSlot>

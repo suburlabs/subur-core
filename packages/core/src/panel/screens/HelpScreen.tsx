@@ -9,6 +9,7 @@ import {
   LifeBuoyIcon,
   type LucideIcon,
   MailIcon,
+  SquareKanbanIcon,
   UserPlusIcon,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -22,13 +23,14 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { BlockTitle } from './BlockTitle.js'
 import { ScreenHeader } from './ScreenHeader.js'
 
-const ICONS: Record<string, LucideIcon> = {
+export const ICONS: Record<string, LucideIcon> = {
   'answer-a-contact': InboxIcon,
   'change-panel-language': LanguagesIcon,
   'edit-a-page': FileTextIcon,
   'how-figures-are-counted': ChartColumnIcon,
   'invite-someone': UserPlusIcon,
   'upload-an-image': ImageUpIcon,
+  'use-the-board-and-calendar': SquareKanbanIcon,
 }
 
 /**

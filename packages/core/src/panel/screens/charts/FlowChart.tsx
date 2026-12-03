@@ -5,8 +5,9 @@ import { Sankey } from 'recharts'
 
 import type { AgendaSummary, ContactStatus } from '../../data/types.js'
 import { fill } from '../../i18n/fill.js'
-import type { PanelStrings } from '../../i18n/strings.js'
+import type { PanelLocale, PanelStrings } from '../../i18n/strings.js'
 import { type ChartConfig, ChartContainer } from '../../ui/chart.js'
+import { numberText } from '../figureFormat.js'
 import { channelLabel } from '../contactFormat.js'
 import { CONTACT_STATUSES, statusLabel } from '../StatusPill.js'
 import { CHANNEL_COLORS, CHANNELS } from './palette.js'
@@ -18,8 +19,8 @@ const LABEL_GAP = 8
 const config = {} satisfies ChartConfig
 
 /** A node: its bar and, outside it in the text colour, its name and count. Channels to the left, statuses to the right. */
-function Node(props: { height: number; payload: FlowNode & { value?: number }; width: number; x: number; y: number }): JSX.Element {
-  const { height, payload, width, x, y } = props
+function Node(props: { height: number; locale: PanelLocale; payload: FlowNode & { value?: number }; width: number; x: number; y: number }): JSX.Element {
+  const { height, locale, payload, width, x, y } = props
   const left = payload.side === 'channel'
   return (
     <g>
@@ -31,7 +32,7 @@ function Node(props: { height: number; payload: FlowNode & { value?: number }; w
         x={left ? x - LABEL_GAP : x + width + LABEL_GAP}
         y={y + height / 2}
       >
-        {`${payload.name} · ${payload.value ?? 0}`}
+        {`${payload.name} · ${numberText(payload.value ?? 0, locale)}`}
       </text>
     </g>
   )
@@ -65,7 +66,7 @@ function Link(props: {
  * (decision E). Every node names itself and its count, so no figure depends on colour. It keeps the width its longest
  * labels need and, on a phone, scrolls sideways inside its own region, which the keyboard reaches (`title` names it).
  */
-export function FlowChart({ flows, strings, title }: { flows: Flows; strings: PanelStrings; title: string }): JSX.Element {
+export function FlowChart({ flows, locale, strings, title }: { flows: Flows; locale: PanelLocale; strings: PanelStrings; title: string }): JSX.Element {
   const channels = CHANNELS.filter((channel) => flows.some((flow) => flow.channel === channel && flow.count > 0))
   const statuses: ContactStatus[] = CONTACT_STATUSES.filter((status) => flows.some((flow) => flow.status === status && flow.count > 0))
   const nodes: FlowNode[] = [
@@ -89,7 +90,7 @@ export function FlowChart({ flows, strings, title }: { flows: Flows; strings: Pa
             data={{ links, nodes }}
             link={(props) => <Link {...(props as unknown as Parameters<typeof Link>[0])} />}
             margin={{ bottom: 8, left: 140, right: 180, top: 8 }}
-            node={(props) => <Node {...(props as unknown as Parameters<typeof Node>[0])} />}
+            node={(props) => <Node {...(props as unknown as Parameters<typeof Node>[0])} locale={locale} />}
             nodePadding={14}
             nodeWidth={10}
             sort={false}

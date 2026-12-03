@@ -3,7 +3,10 @@
 import { type JSX, useId } from 'react'
 import { Area, AreaChart, CartesianGrid, type DotItemDotProps, XAxis, YAxis } from 'recharts'
 
+import type { PanelLocale } from '../../i18n/strings.js'
 import { type ChartConfig, ChartContainer, ChartTooltip } from '../../ui/chart.js'
+import { numberText } from '../figureFormat.js'
+import { AXIS_TICK } from './palette.js'
 
 type Point = { label: string; value: number }
 type Row = Point & { done: number | null; inProgress: boolean; open: number | null }
@@ -14,11 +17,13 @@ const config = { value: { color: 'var(--chart-1)' } } satisfies ChartConfig
 function TrendTooltip({
   active,
   inProgressLabel,
+  locale,
   payload,
   seriesLabel,
 }: {
   active?: boolean
   inProgressLabel?: string
+  locale: PanelLocale
   payload?: readonly { payload?: Row }[]
   seriesLabel: string
 }): JSX.Element | null {
@@ -29,7 +34,7 @@ function TrendTooltip({
       <span className="font-medium text-foreground">{row.inProgress && inProgressLabel ? inProgressLabel : row.label}</span>
       <span className="flex justify-between gap-4 text-muted-foreground">
         {seriesLabel}
-        <span className="font-medium text-foreground tabular-nums">{row.value}</span>
+        <span className="font-medium text-foreground tabular-nums">{numberText(row.value, locale)}</span>
       </span>
     </div>
   )
@@ -45,11 +50,13 @@ export function AreaTrendChart({
   data,
   dots = true,
   inProgressLabel,
+  locale,
   seriesLabel,
 }: {
   data: Point[]
   dots?: boolean
   inProgressLabel?: string
+  locale: PanelLocale
   seriesLabel: string
 }): JSX.Element {
   const gradient = `area-fill-${useId().replace(/:/g, '')}`
@@ -83,10 +90,10 @@ export function AreaTrendChart({
           </linearGradient>
         </defs>
         <CartesianGrid stroke="var(--border)" strokeDasharray="3 4" vertical={false} />
-        <XAxis axisLine={false} dataKey="label" interval="preserveStartEnd" minTickGap={16} tickLine={false} tickMargin={8} />
-        <YAxis allowDecimals={false} axisLine={false} tickLine={false} tickMargin={4} width="auto" />
+        <XAxis axisLine={false} dataKey="label" interval="preserveStartEnd" minTickGap={16} tick={AXIS_TICK} tickLine={false} tickMargin={8} />
+        <YAxis allowDecimals={false} axisLine={false} tick={AXIS_TICK} tickFormatter={(value: number) => numberText(value, locale)} tickLine={false} tickMargin={4} width="auto" />
         <ChartTooltip
-          content={(props) => <TrendTooltip {...props} inProgressLabel={inProgressLabel} seriesLabel={seriesLabel} />}
+          content={(props) => <TrendTooltip {...props} inProgressLabel={inProgressLabel} locale={locale} seriesLabel={seriesLabel} />}
           cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '2 3' }}
         />
         <Area
