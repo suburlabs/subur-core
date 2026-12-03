@@ -133,6 +133,8 @@ export type ServiceData = {
 }
 
 export type TeamData = {
+  /** Whether a new link can reach someone already on the team: by email, or handed to the agency. An owner never holds it. */
+  canResend: boolean
   hasMaintenanceAccess: boolean
   members: { email: string; id: number; isSelf: boolean; name: string; role: 'admin' | 'member' }[]
 }

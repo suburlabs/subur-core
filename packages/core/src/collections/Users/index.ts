@@ -6,6 +6,7 @@ import { adminLabel } from '../../i18n/adminLabel.js'
 
 import { canCreateRole, canUpdateRole, manageUsers, readOrUpdateUsers } from './access.js'
 import { inviteEndpoint, resendInviteEndpoint } from './endpoints/invite.js'
+import { guardCredentialChanges } from './hooks/guardCredentialChanges.js'
 import { guardTeamChanges } from './hooks/guardTeamChanges.js'
 import { protectLastOwnerOnChange, protectLastOwnerOnDelete } from './hooks/protectLastOwner.js'
 import {
@@ -86,7 +87,7 @@ export const Users: CollectionConfig = {
   hooks: {
     beforeChange: [protectLastSuperAdminOnChange, protectLastOwnerOnChange],
     beforeDelete: [protectLastSuperAdminOnDelete, protectLastOwnerOnDelete],
-    beforeOperation: [guardTeamChanges],
+    beforeOperation: [guardTeamChanges, guardCredentialChanges],
   },
   timestamps: true,
 }

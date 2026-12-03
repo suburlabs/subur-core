@@ -116,6 +116,7 @@ export function TeamScreen({ actions: given, data, onChanged: givenOnChanged, st
         {data.members.map((member, index) => (
           <MemberRow
             busy={busy.has(member.id)}
+            canResend={data.canResend}
             first={index === 0}
             key={member.id}
             member={member}
@@ -145,9 +146,13 @@ export function TeamScreen({ actions: given, data, onChanged: givenOnChanged, st
   )
 }
 
-/** One person: name (or a placeholder), email and role; for anyone but yourself, the role menu, a new link and removing. */
+/**
+ * One person: name (or a placeholder), email and role; for anyone but yourself, the role menu, a new link and removing.
+ * The new link is offered only where it can reach the person (`canResend`): an owner is never shown it.
+ */
 function MemberRow({
   busy,
+  canResend,
   first,
   member,
   onChangeRole,
@@ -157,6 +162,7 @@ function MemberRow({
   strings,
 }: {
   busy: boolean
+  canResend: boolean
   first: boolean
   member: Member
   onChangeRole: (role: TeamRole) => void
@@ -208,7 +214,7 @@ function MemberRow({
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              <ResendDialog describedBy={emailId} disabled={busy} name={name} onResend={onResend} strings={strings} />
+              {canResend && <ResendDialog describedBy={emailId} disabled={busy} name={name} onResend={onResend} strings={strings} />}
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button aria-describedby={emailId} aria-label={fill(strings.teamRemoveFrom, { name })} disabled={busy} size="icon-sm" variant="ghost">

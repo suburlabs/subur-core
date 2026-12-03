@@ -260,18 +260,45 @@ describe('invitation by link', () => {
     expect(res.status).toBe(400)
   })
 
-  it('resend issues a fresh link for an existing member', async () => {
+  it('resend hands a fresh link to the agency only: an owner never holds the link of someone already on the team', async () => {
     const email = emailFor('resend')
     const first = await (await invite(ownerToken, { email, name: 'Resend', role: 'member' })).json()
     const target = await findByEmail(email)
+    const forgot = vi.spyOn(payload, 'forgotPassword')
 
-    const res = await resend(ownerToken, target.id)
+    // With the link an owner would set that person's password and be signed in as them. The site cannot send it, so
+    // nothing is issued at all: the link the person already has keeps working.
+    const refused = await resend(ownerToken, target.id)
+    expect(refused.status).toBe(409)
+    const refusal = JSON.stringify(await refused.json())
+    expect(refusal).toContain(panelStrings.es.inviteResendNoEmail)
+    expect(refusal).not.toMatch(/reset\//)
+    expect(forgot).not.toHaveBeenCalled()
+    const stillValid = await api('/users/reset-password', { body: JSON.stringify({ password: NEW_PASSWORD, token: tokenFromLink(first.link) }), method: 'POST' })
+    expect(stillValid.status).toBe(200)
+
+    const res = await resend(await tokenOf(superadmin), target.id)
     expect(res.status).toBe(200)
     const second = await res.json()
-
     expect(second.sent).toBe(false)
     expect(second.link).toMatch(/\/admin\/reset\/[a-f0-9]+$/)
     expect(second.link).not.toBe(first.link)
+  })
+
+  it('if a resend cannot be sent, an owner gets an error and no link; the agency gets the link', async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test')
+    vi.stubEnv('EMAIL_FROM_ADDRESS', 'web@subur.dev')
+    vi.spyOn(payload, 'sendEmail').mockRejectedValue(new Error('provider down'))
+
+    const res = await resend(ownerToken, member.id)
+    expect(res.status).toBe(502)
+    const body = JSON.stringify(await res.json())
+    expect(body).toContain(panelStrings.es.inviteResendFailed)
+    expect(body).not.toMatch(/reset\//)
+
+    const bySuper = await (await resend(await tokenOf(superadmin), member.id)).json()
+    expect(bySuper.sent).toBe(false)
+    expect(bySuper.link).toMatch(/\/admin\/reset\/[a-f0-9]+$/)
   })
 
   it('resend sends an email when the site has outgoing email', async () => {

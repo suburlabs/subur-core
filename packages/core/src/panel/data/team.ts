@@ -1,5 +1,7 @@
 import type { BasePayload } from 'payload'
 
+import { isSuperAdminUser } from '../../access/roles.js'
+import { hasOutgoingEmail } from '../../email/adapter.js'
 import { canSeeService } from './service.js'
 import type { PanelContext } from '../views/context.js'
 import type { TeamData, TeamRef } from './types.js'
@@ -90,6 +92,7 @@ export async function getTeamData(ctx: PanelContext): Promise<TeamData> {
     ctx.payload.count({ collection: 'users', overrideAccess: true, where: { role: { equals: 'superadmin' } } }),
   ])
   return {
+    canResend: hasOutgoingEmail() || isSuperAdminUser(ctx.user),
     hasMaintenanceAccess: superadmins.totalDocs > 0,
     members: users.docs.map((doc) => ({
       email: doc.email,

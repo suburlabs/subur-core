@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi }
 
 import { PanelActionError, type TeamActions } from '../../src/panel/client/actions.js'
 import { teamFixture } from '../../src/panel/data/fixtures.js'
+import { fill } from '../../src/panel/i18n/fill.js'
 import type { TeamData } from '../../src/panel/data/types.js'
 import { panelStrings } from '../../src/panel/i18n/strings.js'
 import { TeamScreen } from '../../src/panel/screens/TeamScreen.js'
@@ -181,6 +182,24 @@ describe('team screen', () => {
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: ca.teamCopied })))
     expect(window.getSelection()?.toString()).toBe(LINK)
     expect(within(dialog).getByText(ca.teamCopyFailed)).toBeTruthy()
+  })
+
+  it('where a new link cannot reach the person, the action is not offered at all', () => {
+    show({ ...teamFixture, canResend: false })
+    expect(within(row(2)).queryByRole('button', { name: "Torna a enviar l'enllaç a Berta Exemple" })).toBeNull()
+    // The rest of the row stays: the role menu and removing.
+    expect(within(row(2)).getByRole('combobox')).toBeTruthy()
+    expect(within(row(2)).getByRole('button', { name: fill(ca.teamRemoveFrom, { name: 'Berta Exemple' }) })).toBeTruthy()
+  })
+
+  it('a refused new link shows the server message in the dialog and no link', async () => {
+    mock.resend.mockRejectedValue(new PanelActionError(ca.inviteResendFailed, 502))
+    show()
+    fireEvent.click(within(row(2)).getByRole('button', { name: "Torna a enviar l'enllaç a Berta Exemple" }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: ca.teamResendSend }))
+    expect(await within(dialog).findByText(ca.inviteResendFailed)).toBeTruthy()
+    expect(within(dialog).queryByText(ca.inviteSent)).toBeNull()
   })
 
   it('a new link for someone shows the link to pass on', async () => {

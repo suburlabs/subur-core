@@ -10,7 +10,7 @@ import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
 // «El meu compte» end to end: a member reaches it from the sidebar's user row and changes their own name, the panel
 // language follows the choice at once, and the superadmin is sent to the engine's own account screen. The seeded member
 // is left as it was found (its name is restored; the language is a cookie of this browser only). Its password and email
-// are never changed here: the integration tests cover those on users they create. Playwright browses in English.
+// are never changed here (one refused attempt aside): the integration tests cover those on users they create. Playwright browses in English.
 const member = demoUsers.find((user) => user.role === 'member')!
 const en = panelStrings.en
 const ca = panelStrings.ca
@@ -61,6 +61,24 @@ test.describe('own account', () => {
     } finally {
       await restoreMemberName()
     }
+  })
+
+  test('a wrong current password is refused by the server, and the refusal lands on its own field', async ({ page }) => {
+    // The server's answer must still name the field in a production build, where the engine's own error formatting
+    // loses it (see `keepFieldErrors`): without it the screen can only show a summary above the button. Nothing is
+    // changed: the password stays the seeded one, and the next sign-in clears the one failed attempt this counts.
+    await login({ page, user: member })
+    await page.goto('/admin/me')
+    const screen = page.getByTestId('account-screen')
+    const current = screen.getByTestId('account-current-password')
+    await current.fill('not-the-current-password')
+    await screen.getByTestId('account-password').fill('a-new-password-never-set')
+    await screen.getByTestId('account-password-repeat').fill('a-new-password-never-set')
+    await screen.getByTestId('account-change-password').click()
+    await expect(current).toHaveAttribute('aria-invalid', 'true')
+    await expect(current).toHaveAccessibleDescription(en.accountCurrentPasswordWrong)
+    await expect(screen.getByTestId('account-password')).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('.payload-toast-container').getByText(en.accountPasswordChanged)).toHaveCount(0)
   })
 
   test('the panel language changes with the choice', async ({ page }) => {

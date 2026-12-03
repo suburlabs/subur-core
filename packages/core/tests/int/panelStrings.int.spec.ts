@@ -37,6 +37,15 @@ describe('panel strings', () => {
     expect(panelStrings.en.summaryActiveHint).toContain('with a quote')
     expect(panelStrings.en.summaryStageQuoted).toBe('With a quote')
   })
+  it('a link whose accessible name says more than its visible text still starts with that text, in every language', () => {
+    // «See all» is what the eye reads; whoever speaks the visible words to open the link must be naming it too.
+    for (const l of ['ca', 'es', 'en'] as const) {
+      for (const key of ['boardClosedAllWon', 'boardClosedAllLost', 'calendarUndatedAll'] as const) {
+        expect(panelStrings[l][key].startsWith(panelStrings[l].boardClosedAll), `${l}.${key}`).toBe(true)
+      }
+    }
+  })
+
   it('stringsFor falls back to Catalan for an unknown language', () => {
     expect(stringsFor('fr')).toBe(panelStrings.ca)
     expect(stringsFor('es')).toBe(panelStrings.es)

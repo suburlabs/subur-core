@@ -5,9 +5,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi }
 
 import { type AccountActions, createAccountActions, PanelActionError } from '../../src/panel/client/actions.js'
 import type { AccountData } from '../../src/panel/data/account.js'
+import { PASSWORD_MIN_LENGTH } from '../../src/panel/data/constants.js'
 import { fill } from '../../src/panel/i18n/fill.js'
 import { panelStrings } from '../../src/panel/i18n/strings.js'
-import { AccountScreen, PASSWORD_MIN_LENGTH } from '../../src/panel/screens/AccountScreen.js'
+import { AccountScreen } from '../../src/panel/screens/AccountScreen.js'
 import { type PanelNotifier, PanelNotifierContext } from '../../src/panel/screens/notify.js'
 import { ThemeToggle } from '../../src/panel/shell/ThemeToggle.js'
 
@@ -71,6 +72,10 @@ const show = (data?: AccountData) => render(screenOf(data))
 
 const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement
 const type = (label: string, value: string) => fireEvent.change(input(label), { target: { value } })
+/** The two «current password» fields share a label, so they are reached by their test ids. */
+const field = (testId: string) => screen.getByTestId(testId) as HTMLInputElement
+const typeIn = (testId: string, value: string) => fireEvent.change(field(testId), { target: { value } })
+const CURRENT = 'la-contrasenya-actual'
 const deferred = () => {
   let resolve!: () => void
   const promise = new Promise<void>((done) => (resolve = done))
@@ -114,9 +119,10 @@ describe('account screen', () => {
     show()
     type(ca.accountName, '  Marta Nova  ')
     type(ca.accountEmail, ' marta.nova@exemple.test ')
+    typeIn('account-email-password', CURRENT)
     const save = screen.getByRole('button', { name: ca.accountSave })
     fireEvent.click(save)
-    expect(mock.saveProfile).toHaveBeenCalledWith({ email: 'marta.nova@exemple.test', name: 'Marta Nova' })
+    expect(mock.saveProfile).toHaveBeenCalledWith({ currentPassword: CURRENT, email: 'marta.nova@exemple.test', name: 'Marta Nova' })
     await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(true))
     await act(async () => pending.resolve())
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith(ca.accountSaved))
@@ -124,9 +130,56 @@ describe('account screen', () => {
     expect((save as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('a new name alone asks for no password and sends none', async () => {
+    show()
+    expect(screen.queryByTestId('account-email-password')).toBeNull()
+    type(ca.accountName, 'Marta Nova')
+    // The same address in other letters and with spaces is not a new email: the server stores it trimmed, in lower case.
+    type(ca.accountEmail, ' Marta@Exemple.TEST ')
+    expect(screen.queryByTestId('account-email-password')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
+    await waitFor(() => expect(mock.saveProfile).toHaveBeenCalledWith({ email: 'Marta@Exemple.TEST', name: 'Marta Nova' }))
+  })
+
+  it('a new email asks for the current password, with a visible label and its hint, before anything is sent', async () => {
+    show()
+    type(ca.accountEmail, 'marta.nova@exemple.test')
+    const current = field('account-email-password')
+    expect(current.type).toBe('password')
+    expect(current.autocomplete).toBe('current-password')
+    expect(within(screen.getByTestId('account-profile')).getByLabelText(ca.accountCurrentPassword)).toBe(current)
+    const hint = screen.getByText(ca.accountCurrentPasswordForEmail)
+    expect(current.getAttribute('aria-describedby')?.split(' ')).toContain(hint.id)
+
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
+    const message = await within(screen.getByTestId('account-profile')).findByText(ca.accountCurrentPasswordNeeded)
+    expect(current.getAttribute('aria-invalid')).toBe('true')
+    expect(current.getAttribute('aria-describedby')?.split(' ')).toEqual(expect.arrayContaining([hint.id, message.id]))
+    expect(mock.saveProfile).not.toHaveBeenCalled()
+
+    // Back to the stored address, the question goes away.
+    type(ca.accountEmail, DATA.email)
+    expect(screen.queryByTestId('account-email-password')).toBeNull()
+  })
+
+  it('a wrong current password on a new email shows the server message under that field and keeps what was typed', async () => {
+    mock.saveProfile.mockRejectedValue(
+      new PanelActionError('El camp no és vàlid: currentPassword', 400, { message: ca.accountCurrentPasswordWrong, path: 'currentPassword' }),
+    )
+    show()
+    type(ca.accountEmail, 'marta.nova@exemple.test')
+    typeIn('account-email-password', 'no-es-aquesta')
+    fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
+    expect(await screen.findByText(ca.accountCurrentPasswordWrong)).toBeTruthy()
+    expect(field('account-email-password').getAttribute('aria-invalid')).toBe('true')
+    expect(input(ca.accountEmail).value).toBe('marta.nova@exemple.test')
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
   it('after a save, the email field shows what the server stored (trimmed, in lower case)', async () => {
     const view = show()
     type(ca.accountEmail, ' Marta.Nova@Exemple.TEST ')
+    typeIn('account-email-password', CURRENT)
     fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     // The reload brings the account as the engine stored it; the card takes it, as the sidebar does.
@@ -151,6 +204,7 @@ describe('account screen', () => {
     mock.saveProfile.mockRejectedValue(new PanelActionError('El camp no és vàlid: correu', 400, { message: 'Aquest correu ja és en ús', path: 'email' }))
     show()
     type(ca.accountEmail, 'algu@exemple.test')
+    typeIn('account-email-password', CURRENT)
     fireEvent.click(screen.getByRole('button', { name: ca.accountSave }))
     const message = await screen.findByText('Aquest correu ja és en ús')
     expect(input(ca.accountEmail).getAttribute('aria-invalid')).toBe('true')
@@ -158,11 +212,20 @@ describe('account screen', () => {
     expect(input(ca.accountEmail).value).toBe('algu@exemple.test')
   })
 
-  it('a mismatched or empty new password is caught before anything is sent', async () => {
+  it('a mismatched or empty new password, or no current password, is caught before anything is sent', async () => {
     show()
     const change = screen.getByRole('button', { name: ca.accountChangePassword })
     fireEvent.click(change)
     expect(await screen.findByText(ca.accountPasswordNeeded)).toBeTruthy()
+    const needed = screen.getByText(ca.accountCurrentPasswordNeeded)
+    expect(field('account-current-password').getAttribute('aria-invalid')).toBe('true')
+    expect(field('account-current-password').getAttribute('aria-describedby')).toBe(needed.id)
+    // With the new one right and the current one still empty, nothing is sent either.
+    type(ca.accountNewPassword, 'una-de-nova')
+    type(ca.accountRepeatPassword, 'una-de-nova')
+    fireEvent.click(change)
+    expect(mock.changePassword).not.toHaveBeenCalled()
+    typeIn('account-current-password', CURRENT)
     type(ca.accountNewPassword, 'una-de-nova')
     type(ca.accountRepeatPassword, 'una-altra')
     fireEvent.click(change)
@@ -177,6 +240,7 @@ describe('account screen', () => {
     expect(input(ca.accountNewPassword).getAttribute('aria-describedby')?.split(' ')).toContain(hint.id)
 
     const nine = 'a'.repeat(PASSWORD_MIN_LENGTH - 1)
+    typeIn('account-current-password', CURRENT)
     type(ca.accountNewPassword, nine)
     type(ca.accountRepeatPassword, nine)
     fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
@@ -190,7 +254,7 @@ describe('account screen', () => {
     type(ca.accountNewPassword, ten)
     type(ca.accountRepeatPassword, ten)
     fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
-    await waitFor(() => expect(mock.changePassword).toHaveBeenCalledWith(ten))
+    await waitFor(() => expect(mock.changePassword).toHaveBeenCalledWith({ current: CURRENT, next: ten }))
   })
 
   it('says that a new password does not sign out the other devices, and what does', () => {
@@ -198,13 +262,19 @@ describe('account screen', () => {
     expect(within(screen.getByTestId('account-security')).getByText(fill(ca.accountPasswordOtherDevices, { action: ca.accountSignOutEverywhere }))).toBeTruthy()
   })
 
-  it('changes the password, then empties both fields and confirms with a toast', async () => {
+  it('changes the password, then empties the three fields and confirms with a toast', async () => {
     show()
+    const current = field('account-current-password')
+    expect(current.type).toBe('password')
+    expect(current.autocomplete).toBe('current-password')
+    expect(within(screen.getByTestId('account-security')).getByLabelText(ca.accountCurrentPassword)).toBe(current)
+    typeIn('account-current-password', CURRENT)
     type(ca.accountNewPassword, 'una-de-nova')
     type(ca.accountRepeatPassword, 'una-de-nova')
     fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith(ca.accountPasswordChanged))
-    expect(mock.changePassword).toHaveBeenCalledWith('una-de-nova')
+    expect(mock.changePassword).toHaveBeenCalledWith({ current: CURRENT, next: 'una-de-nova' })
+    expect(current.value).toBe('')
     expect(input(ca.accountNewPassword).value).toBe('')
     expect(input(ca.accountRepeatPassword).value).toBe('')
   })
@@ -212,11 +282,28 @@ describe('account screen', () => {
   it('a refused password shows the server message on the field and keeps what was typed', async () => {
     mock.changePassword.mockRejectedValue(new PanelActionError('El camp no és vàlid: contrasenya', 400, { message: 'Massa curta', path: 'password' }))
     show()
+    typeIn('account-current-password', CURRENT)
     type(ca.accountNewPassword, 'prou-llarga-1')
     type(ca.accountRepeatPassword, 'prou-llarga-1')
     fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
     expect(await screen.findByText('Massa curta')).toBeTruthy()
     expect(input(ca.accountNewPassword).getAttribute('aria-invalid')).toBe('true')
+    expect(input(ca.accountNewPassword).value).toBe('prou-llarga-1')
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('a wrong current password shows the server message under that field, not under the new one', async () => {
+    mock.changePassword.mockRejectedValue(
+      new PanelActionError('El camp no és vàlid: currentPassword', 400, { message: ca.accountCurrentPasswordWrong, path: 'currentPassword' }),
+    )
+    show()
+    typeIn('account-current-password', 'no-es-aquesta')
+    type(ca.accountNewPassword, 'prou-llarga-1')
+    type(ca.accountRepeatPassword, 'prou-llarga-1')
+    fireEvent.click(screen.getByRole('button', { name: ca.accountChangePassword }))
+    const message = await screen.findByText(ca.accountCurrentPasswordWrong)
+    expect(field('account-current-password').getAttribute('aria-describedby')).toBe(message.id)
+    expect(input(ca.accountNewPassword).getAttribute('aria-invalid')).toBeNull()
     expect(input(ca.accountNewPassword).value).toBe('prou-llarga-1')
     expect(notify.success).not.toHaveBeenCalled()
   })

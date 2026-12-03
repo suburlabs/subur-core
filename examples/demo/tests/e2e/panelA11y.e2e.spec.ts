@@ -508,6 +508,7 @@ test.describe('panel accessibility', () => {
       // Two different passwords: the error is announced on the field it belongs to.
       await open(page, '/admin/me', ['account-screen'], theme)
       const screen = page.getByTestId('account-screen')
+      await screen.getByTestId('account-current-password').fill('la-contrasenya-d-ara')
       await screen.getByTestId('account-password').fill('una-contrasenya-llarga')
       await screen.getByTestId('account-password-repeat').fill('una-altra-contrasenya')
       await screen.getByTestId('account-change-password').click()
@@ -515,6 +516,7 @@ test.describe('panel accessibility', () => {
       await expect(repeat).toHaveAttribute('aria-invalid', 'true')
       await expect(repeat).toHaveAccessibleDescription(en.accountPasswordMismatch)
       await expect(screen.getByTestId('account-password')).toHaveAccessibleName(en.accountNewPassword)
+      await expect(screen.getByTestId('account-current-password')).toHaveAccessibleName(en.accountCurrentPassword)
       found.push(...(await seriousViolations(page, 'account, with an error')))
 
       expect(found, `axe in the ${theme} theme`).toEqual([])
@@ -544,7 +546,7 @@ test.describe('panel accessibility', () => {
     await open(page, '/admin/me', ['account-screen'], 'light')
     await navHydrated(page)
     const account = page.getByTestId('account-screen')
-    for (const id of ['account-name', 'account-save', 'account-password', 'account-password-repeat', 'account-change-password']) {
+    for (const id of ['account-name', 'account-save', 'account-current-password', 'account-password', 'account-password-repeat', 'account-change-password']) {
       await tabTo(page, account.getByTestId(id), `account: reach ${id}`)
       await expectFocusVisible(page, `account: ${id}`)
     }

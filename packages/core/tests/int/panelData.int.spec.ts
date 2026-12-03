@@ -558,6 +558,19 @@ describe('team data', () => {
     expect(data.members.find((m) => m.id === unnamed.id)?.name).toBe('')
   })
 
+  it('a new link can reach a team member only by email, or through the agency', async () => {
+    // The fixture site has no outgoing email: an owner is not offered the action, the agency is.
+    expect((await getTeamData(ownerCtx)).canResend).toBe(false)
+    expect((await getTeamData(superCtx)).canResend).toBe(true)
+    vi.stubEnv('RESEND_API_KEY', 're_test')
+    vi.stubEnv('EMAIL_FROM_ADDRESS', 'web@subur.dev')
+    try {
+      expect((await getTeamData(ownerCtx)).canResend).toBe(true)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('a superadmin caller still does not get superadmins in the list', async () => {
     const data = await getTeamData(superCtx)
     expect(data.members.every((m) => m.role === 'admin' || m.role === 'member')).toBe(true)

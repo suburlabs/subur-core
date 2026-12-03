@@ -237,6 +237,7 @@ export const serviceFixture: ServiceData = {
 }
 
 export const teamFixture: TeamData = {
+  canResend: true,
   hasMaintenanceAccess: true,
   members: [
     { email: 'ada@prova.example', id: 1, isSelf: true, name: 'Ada Prova', role: 'admin' },

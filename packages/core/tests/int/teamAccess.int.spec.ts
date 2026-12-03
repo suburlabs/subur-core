@@ -2,7 +2,7 @@
 // Signing in issues a JWT: under jsdom the token library rejects the claims object ("payload must be an instance of
 // Object"), because jsdom's globals come from another realm.
 import config from '../fixtures/app/src/payload.config.js'
-import { APIError, createLocalReq, docAccessOperation, type FieldAccess, Forbidden, getPayload, handleEndpoints, type Payload } from 'payload'
+import { APIError, createLocalReq, docAccessOperation, type FieldAccess, Forbidden, getPayload, handleEndpoints, type Payload, ValidationError } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { canCreateRole, canUpdateRole } from '../../src/collections/Users/access.js'
@@ -209,12 +209,18 @@ describe('team rules: owner', () => {
     expect((await reload(coOwner.id)).role).toBe('admin')
   })
 
-  it('an owner edits and deletes other owners and members', async () => {
+  it('an owner renames and deletes other owners and members, but writes neither their email nor their password', async () => {
     const coOwner = await make('admin', 'edit-co-owner')
     const member = await make('member', 'edit-member')
     const email = `${PREFIX}renamed-${member.id}@subur.dev`
     expect((await updateAs(owner, coOwner.id, { name: 'Renamed' })).name).toBe('Renamed')
-    expect((await updateAs(owner, member.id, { email })).email).toBe(email)
+    expect((await updateAs(owner, member.id, { name: 'Renamed too' })).name).toBe('Renamed too')
+    // With either, an owner could sign in as that person; the local API with a user is bound like HTTP.
+    for (const target of [coOwner, member]) {
+      await expect(updateAs(owner, target.id, { email })).rejects.toBeInstanceOf(Forbidden)
+      await expect(updateAs(owner, target.id, { password: 'a-password-set-by-an-owner' })).rejects.toBeInstanceOf(Forbidden)
+      expect((await reload(target.id)).email).toBe(target.email)
+    }
     await deleteAs(owner, member.id)
     await deleteAs(owner, coOwner.id)
     const left = await payload.find({ collection: 'users', where: { id: { in: [member.id, coOwner.id] } } })
@@ -252,6 +258,16 @@ describe('team rules: member', () => {
     const updated = await updateAs(member, member.id, { name: 'Member renamed', role: 'member' })
     expect(updated.name).toBe('Member renamed')
     expect(updated.role).toBe('member')
+  })
+
+  it('through the local API with a user, one’s own password still needs the current one', async () => {
+    const refused = await rejection(updateAs(member, member.id, { password: 'a-new-password-without-the-old' }))
+    expect(refused).toBeInstanceOf(ValidationError)
+    expect((refused as ValidationError).data.errors[0]?.path).toBe('currentPassword')
+    const changed = await updateAs(member, member.id, { currentPassword: PASSWORD, password: 'a-new-password-with-the-old' } as never)
+    // Said to be checked, never kept: no field of that name comes back, and the old password is the one replaced.
+    expect(JSON.stringify(changed)).not.toContain(PASSWORD)
+    await payload.update({ collection: 'users', data: { password: PASSWORD }, id: member.id })
   })
 
   it('a member cannot edit, delete or unlock anyone else, nor delete itself', async () => {
@@ -511,6 +527,21 @@ describe('team rules over HTTP', () => {
     const byMember = await graphql(createUser('member'), await tokenOf(member))
     expect(byMember.data?.createUser ?? null).toBeNull()
     expect(byMember.errors?.map((error) => error.extensions?.statusCode)).toEqual([403])
+
+    // The email and the password of another person are closed over GraphQL as over REST; their name is not.
+    const update = (id: number, data: string) => `mutation { updateUser(id: ${id}, data: { ${data} }) { id name } }`
+    for (const data of ['password: "set-over-graphql-by-owner"', `email: "${PREFIX}gql-moved@subur.dev"`]) {
+      const refused = await graphql(update(member.id, data), ownerToken)
+      expect(refused.data?.updateUser ?? null, data).toBeNull()
+      expect(refused.errors?.map((error) => error.extensions?.statusCode), data).toEqual([403])
+    }
+    expect((await graphql(update(member.id, 'name: "Renamed over GraphQL"'), ownerToken)).data?.updateUser).toMatchObject({ name: 'Renamed over GraphQL' })
+    // One's own password has no way through GraphQL: its schema has nowhere to say the current one.
+    const own = await graphql(update(owner.id, 'password: "own-password-over-graphql"'), ownerToken)
+    expect(own.data?.updateUser ?? null).toBeNull()
+    expect(own.errors?.map((error) => error.extensions?.statusCode)).toEqual([400])
+    expect(await tokenOf(member)).toBeTruthy()
+    expect(await tokenOf(owner)).toBeTruthy()
   })
 })
 

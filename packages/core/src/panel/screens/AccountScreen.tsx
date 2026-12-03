@@ -6,6 +6,7 @@ import { type FormEvent, type JSX, type ReactNode, useId, useMemo, useState } fr
 
 import { type AccountActions, createAccountActions, messageOf, PanelActionError, type PanelFieldError } from '../client/actions.js'
 import type { AccountData } from '../data/account.js'
+import { PASSWORD_MIN_LENGTH } from '../data/constants.js'
 import { fill } from '../i18n/fill.js'
 import type { PanelLocale, PanelStrings } from '../i18n/strings.js'
 import { Alert, AlertDescription } from '../ui/alert.js'
@@ -60,9 +61,6 @@ const LANGUAGES: readonly { locale: PanelLocale; name: string }[] = [
 
 const ROLE_KEYS = { admin: 'teamRoleAdmin', member: 'teamRoleMember' } as const
 
-/** The shortest new password the screen sends. The engine applies its own minimum; this one is the panel's. */
-export const PASSWORD_MIN_LENGTH = 10
-
 const isLocale = (value: string): value is PanelLocale => LANGUAGES.some((language) => language.locale === value)
 
 /** The field a refusal names, when it is one of `paths`. */
@@ -72,7 +70,8 @@ const fieldOf = (failure: unknown, paths: readonly string[]): PanelFieldError | 
 /**
  * «El meu compte», for owners and members: the profile (name and email), the panel's preferences (language and theme)
  * and the security of the account (a new password, signing out everywhere). The role is shown, never offered: nobody
- * changes their own. The server decides every write; its refusal shows here with its message, on the field it names.
+ * changes their own. A new email or a new password asks for the current password, which the server checks. The server
+ * decides every write; its refusal shows here with its message, on the field it names.
  * Every write is built for `data.id`, which the view takes from the signed-in user's session (`AccountView`).
  */
 export function AccountScreen({
@@ -144,28 +143,41 @@ function ProfileCard({
   const notify = useNotify()
   const [name, setName] = useState(data.name)
   const [email, setEmail] = useState(data.email)
+  /** The address the server holds: the one loaded, then the one just saved, until the reload brings it back. */
+  const [stored, setStored] = useState(data.email)
+  /** The current password, asked for only while the email typed is another address than the stored one. */
+  const [current, setCurrent] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<PanelFieldError | null>(null)
   const nameError = fieldError?.path === 'name' ? fieldError.message : null
   const emailError = fieldError?.path === 'email' ? fieldError.message : null
+  const currentError = fieldError?.path === 'currentPassword' ? fieldError.message : null
+  // As the server compares them: it stores emails trimmed and in lower case.
+  const emailChanged = email.trim().toLowerCase() !== stored.toLowerCase()
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
+    setError(null)
+    if (emailChanged && current === '') {
+      setFieldError({ message: strings.accountCurrentPasswordNeeded, path: 'currentPassword' })
+      return
+    }
     const input = { email: email.trim(), name: name.trim() }
     setBusy(true)
-    setError(null)
     setFieldError(null)
     try {
-      await saveProfile(input)
+      await saveProfile(emailChanged ? { ...input, currentPassword: current } : input)
       setName(input.name)
       setEmail(input.email)
+      setStored(input.email)
+      setCurrent('')
       notify.success(strings.accountSaved)
       onChanged()
     } catch (failure) {
       // What was typed stays: a refused save loses nothing.
-      const field = fieldOf(failure, ['name', 'email'])
+      const field = fieldOf(failure, ['name', 'email', 'currentPassword'])
       if (field) setFieldError(field)
       else setError(messageOf(failure, strings.accountActionFailed))
     } finally {
@@ -210,6 +222,23 @@ function ProfileCard({
             <FieldDescription id={`${id}-email-hint`}>{strings.accountEmailHint}</FieldDescription>
             {emailError && <FieldError id={`${id}-email-error`}>{emailError}</FieldError>}
           </Field>
+          {emailChanged && (
+            <Field data-invalid={currentError !== null || undefined}>
+              <FieldLabel htmlFor={`${id}-current`}>{strings.accountCurrentPassword}</FieldLabel>
+              <Input
+                aria-describedby={currentError ? `${id}-current-hint ${id}-current-error` : `${id}-current-hint`}
+                aria-invalid={currentError !== null || undefined}
+                autoComplete="current-password"
+                data-testid="account-email-password"
+                id={`${id}-current`}
+                onChange={(event) => setCurrent(event.target.value)}
+                type="password"
+                value={current}
+              />
+              <FieldDescription id={`${id}-current-hint`}>{strings.accountCurrentPasswordForEmail}</FieldDescription>
+              {currentError && <FieldError id={`${id}-current-error`}>{currentError}</FieldError>}
+            </Field>
+          )}
           {error && (
             <Alert data-testid="account-profile-error" variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -304,9 +333,12 @@ function PreferencesCard({
 function SecurityCard({ actions, onSignedOut, strings }: { actions: AccountActions; onSignedOut: () => void; strings: PanelStrings }): JSX.Element {
   const id = useId()
   const notify = useNotify()
+  const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [repeat, setRepeat] = useState('')
   const [busy, setBusy] = useState(false)
+  /** A problem with the current password: left empty, or refused by the server. */
+  const [currentError, setCurrentError] = useState<string | null>(null)
   /** A problem with the new password, said on its field: caught here (empty, not repeated) or by the server. */
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [repeatError, setRepeatError] = useState<string | null>(null)
@@ -319,18 +351,21 @@ function SecurityCard({ actions, onSignedOut, strings }: { actions: AccountActio
     if (busy) return
     setError(null)
     const tooShort = next.length < PASSWORD_MIN_LENGTH
+    setCurrentError(current === '' ? strings.accountCurrentPasswordNeeded : null)
     setPasswordError(next === '' ? strings.accountPasswordNeeded : tooShort ? fill(strings.accountPasswordTooShort, { min: PASSWORD_MIN_LENGTH }) : null)
     setRepeatError(!tooShort && repeat !== next ? strings.accountPasswordMismatch : null)
-    if (tooShort || repeat !== next) return
+    if (current === '' || tooShort || repeat !== next) return
     setBusy(true)
     try {
-      await actions.changePassword(next)
+      await actions.changePassword({ current, next })
+      setCurrent('')
       setNext('')
       setRepeat('')
       notify.success(strings.accountPasswordChanged)
     } catch (failure) {
-      const field = fieldOf(failure, ['password'])
-      if (field) setPasswordError(field.message)
+      const field = fieldOf(failure, ['password', 'currentPassword'])
+      if (field?.path === 'currentPassword') setCurrentError(field.message)
+      else if (field) setPasswordError(field.message)
       else setError(messageOf(failure, strings.accountActionFailed))
     } finally {
       setBusy(false)
@@ -354,6 +389,20 @@ function SecurityCard({ actions, onSignedOut, strings }: { actions: AccountActio
     <AccountCard lead={strings.accountSecurityLead} testId="account-security" title={strings.accountSecurity}>
       <form noValidate onSubmit={changePassword}>
         <FieldGroup>
+          <Field data-invalid={currentError !== null || undefined}>
+            <FieldLabel htmlFor={`${id}-current`}>{strings.accountCurrentPassword}</FieldLabel>
+            <Input
+              aria-describedby={currentError ? `${id}-current-error` : undefined}
+              aria-invalid={currentError !== null || undefined}
+              autoComplete="current-password"
+              data-testid="account-current-password"
+              id={`${id}-current`}
+              onChange={(event) => setCurrent(event.target.value)}
+              type="password"
+              value={current}
+            />
+            {currentError && <FieldError id={`${id}-current-error`}>{currentError}</FieldError>}
+          </Field>
           <Field data-invalid={passwordError !== null || undefined}>
             <FieldLabel htmlFor={`${id}-password`}>{strings.accountNewPassword}</FieldLabel>
             <Input

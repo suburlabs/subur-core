@@ -113,11 +113,16 @@ describe('account actions', () => {
     expect(lastCall().init.credentials).toBe('include')
   })
 
-  it('changePassword PATCHes the new password alone', async () => {
-    await account().changePassword('nova-i-llarga')
+  it('saveProfile sends the current password along when it is given, for a new email', async () => {
+    await account().saveProfile({ currentPassword: 'la-d-ara', email: 'eva.nova@prova.example', name: 'Eva' })
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ currentPassword: 'la-d-ara', email: 'eva.nova@prova.example', name: 'Eva' })
+  })
+
+  it('changePassword PATCHes the new password with the current one', async () => {
+    await account().changePassword({ current: 'la-d-ara', next: 'nova-i-llarga' })
     expect(lastCall().url).toBe('/api/users/7')
     expect(lastCall().init.method).toBe('PATCH')
-    expect(JSON.parse(String(lastCall().init.body))).toEqual({ password: 'nova-i-llarga' })
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ currentPassword: 'la-d-ara', password: 'nova-i-llarga' })
   })
 
   it('signOutEverywhere POSTs to the engine’s sign-out with every session', async () => {
@@ -132,7 +137,7 @@ describe('account actions', () => {
       fetchMock.mockClear()
       const actions = createAccountActions({ id, languageCookie: 'subur-lng' }, fetchMock as unknown as typeof fetch)
       await actions.saveProfile({ email: 'eva@prova.example', name: 'Eva' })
-      await actions.changePassword('nova-i-llarga')
+      await actions.changePassword({ current: 'la-d-ara', next: 'nova-i-llarga' })
       await actions.signOutEverywhere()
       return fetchMock.mock.calls.map(([url, init]) => ({ body: String((init as RequestInit).body ?? ''), url: String(url) }))
     }
