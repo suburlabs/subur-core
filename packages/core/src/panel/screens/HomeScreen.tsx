@@ -155,7 +155,7 @@ export function HomeScreen({ data, locale, now, strings }: HomeScreenProps): JSX
               <CardDescription>{strings.homeRingLead}</CardDescription>
             </CardHeader>
             <CardContent>
-              <StatusRingChart counts={data.byStatus} strings={strings} />
+              <StatusRingChart counts={data.byStatus} locale={locale} strings={strings} />
             </CardContent>
             <CardLinkFooter href={agendaHref(AGENDA, { ...AGENDA_START, view: 'summary' })} label={strings.homeRingLink} />
           </Card>

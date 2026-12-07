@@ -16,6 +16,8 @@ import { healthEndpoint } from '../endpoints/health.js'
 import { defaultLexical } from '../fields/defaultLexical.js'
 import { Footer } from '../Footer/config.js'
 import { Header } from '../Header/config.js'
+import { keepFieldErrors } from '../hooks/keepFieldErrors.js'
+import { guardProtoKeys } from '../hooks/refuseProtoKeys.js'
 import { adminTranslations } from '../i18n/adminTranslations.js'
 import { supportedLocales } from '../i18n/catalog.js'
 import { locales } from '../i18n/config.js'
@@ -127,6 +129,7 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
     email: emailAdapter(),
     endpoints: [healthEndpoint],
     globals: [SiteSettings, Header, Footer, createSubscription(siteConfig)],
+    hooks: { afterError: [keepFieldErrors] },
     i18n: { fallbackLanguage: defaultLocale, supportedLanguages: { ca, en, es }, translations: adminTranslations },
     jobs: {
       access: {
@@ -171,7 +174,8 @@ export function buildSuburConfig(siteConfig: SiteConfig, { baseDir, demo, panel,
       await ensureSuperAdmin(payload)
     },
     // Demo mode last, so it also guards the plugins' collections (`panel/demo.ts`). Off, the plugins are the usual ones.
-    plugins: demoMode ? [...plugins(siteConfig), applyDemoMode] : plugins(siteConfig),
+    // The demo's guard goes last, so it is the first hook of every collection: a refused visit does no other work.
+    plugins: demoMode ? [...plugins(siteConfig), guardProtoKeys, applyDemoMode] : [...plugins(siteConfig), guardProtoKeys],
     secret: process.env.SUBUR_SECRET,
     sharp,
     // Els tipus són els del paquet (`src/types/subur-types.ts`): el client no en genera en arrencar.

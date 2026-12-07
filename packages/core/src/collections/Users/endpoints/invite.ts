@@ -18,7 +18,9 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const notFound = (req: PayloadRequest) =>
   Response.json({ message: stringsFor(req.i18n.language).inviteMemberNotFound }, { status: 404 })
 
-const fail = (req: PayloadRequest, key: 'inviteEmailTaken' | 'inviteInvalid' | 'inviteInvalidRole' | 'inviteNotAllowed', status: number) =>
+type FailureKey = 'inviteEmailTaken' | 'inviteInvalid' | 'inviteInvalidRole' | 'inviteNotAllowed' | 'inviteResendFailed' | 'inviteResendNoEmail'
+
+const fail = (req: PayloadRequest, key: FailureKey, status: number) =>
   new APIError(stringsFor(req.i18n.language)[key], status)
 
 /** Only an owner or a superadmin invites. Anyone else, anonymous included, gets the same 403 as the team rules. */
@@ -33,9 +35,15 @@ const fill = (template: string, values: Record<string, string>): string =>
  * Issues a password-setting token for the user and delivers it: by email when the site has outgoing email, otherwise
  * (or if sending fails) by handing the link back. It never answers `sent: true` for an email that did not go out, and
  * it never logs the token or the link.
+ *
+ * Whoever holds the link sets that account's password and is signed in as its owner. So it is handed back only when
+ * `handBack` says the caller may hold it: for an account created a moment ago with a random password (an invitation),
+ * or to a superadmin. Otherwise the link travels by email or not at all: a site that cannot send is refused before
+ * any token is issued, so a link the person already has keeps working.
  */
-async function deliver(req: PayloadRequest, email: string): Promise<InviteResult> {
+async function deliver(req: PayloadRequest, email: string, { handBack }: { handBack: boolean }): Promise<InviteResult> {
   const { payload } = req
+  if (!handBack && !hasOutgoingEmail()) throw fail(req, 'inviteResendNoEmail', 409)
   const token = await payload.forgotPassword({
     collection: 'users',
     data: { email },
@@ -62,6 +70,10 @@ async function deliver(req: PayloadRequest, email: string): Promise<InviteResult
     } catch {
       // The user exists and the token is valid: the owner can still pass the link on. The error is not logged because
       // transport errors can echo the message, link included.
+      if (!handBack) {
+        payload.logger.error('The email with a new password link could not be sent; the link was not returned.')
+        throw fail(req, 'inviteResendFailed', 502)
+      }
       payload.logger.error('The invitation email could not be sent; the link was returned to the inviter.')
     }
   }
@@ -119,13 +131,16 @@ export const inviteEndpoint: Endpoint = {
       user: req.user,
     })
 
-    return Response.json(await deliver(req, email), { status: 201 })
+    return Response.json(await deliver(req, email, { handBack: true }), { status: 201 })
   },
   method: 'post',
   path: '/invite',
 }
 
-/** POST /users/:id/invite: a fresh link for an existing owner or member. */
+/**
+ * POST /users/:id/invite: a fresh link for an existing owner or member, sent to their own email. An owner never gets
+ * the link itself: with it they could set that person's password and sign in as them, which only the agency may do.
+ */
 export const resendInviteEndpoint: Endpoint = {
   handler: async (req) => {
     requireTeamManager(req)
@@ -147,7 +162,7 @@ export const resendInviteEndpoint: Endpoint = {
     const target = found.docs[0]
     if (!target || !INVITABLE_ROLES.includes(target.role)) return notFound(req)
 
-    return Response.json(await deliver(req, target.email))
+    return Response.json(await deliver(req, target.email, { handBack: isSuperAdminUser(req.user) }))
   },
   method: 'post',
   path: '/:id/invite',

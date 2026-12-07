@@ -240,7 +240,7 @@ describe('stat card', () => {
 
 describe('status ring', () => {
   it('shows the open contacts in the centre and a legend with every status and its count', async () => {
-    render(<StatusRing counts={fullSummary.byStatus} strings={ca} />)
+    render(<StatusRing counts={fullSummary.byStatus} locale="ca" strings={ca} />)
     // Open: 6 new, 5 contacted and 3 quoted.
     const centre = screen.getByTestId('status-ring-open')
     expect(centre.textContent).toContain('14')
@@ -257,7 +257,7 @@ describe('status ring', () => {
   })
 
   it('with no contacts says zero open and draws no NaN', () => {
-    const { container } = render(<StatusRing counts={emptySummary.byStatus} strings={ca} />)
+    const { container } = render(<StatusRing counts={emptySummary.byStatus} locale="ca" strings={ca} />)
     expect(screen.getByTestId('status-ring-open').textContent).toContain('0')
     expect(container.innerHTML).not.toMatch(/NaN/)
   })

@@ -6,6 +6,9 @@ import type { PanelKey } from '../../i18n/strings.js'
 export const STAGE_COLORS = ['var(--chart-stage-1)', 'var(--chart-stage-2)', 'var(--chart-stage-3)', 'var(--chart-stage-4)'] as const
 export const CLOSED_COLOR = 'var(--chart-stage-closed)'
 
+/** The axes' tick labels: the muted text token in both themes (the library's own `#666` default stays unreadable on dark). */
+export const AXIS_TICK = { fill: 'var(--muted-foreground)' } as const
+
 /** The funnel's stages in order, on the stage scale. */
 export const FUNNEL_STAGES: readonly { color: string; key: keyof AgendaSummary['funnel']; label: PanelKey }[] = [
   { color: STAGE_COLORS[0], key: 'received', label: 'summaryStageReceived' },

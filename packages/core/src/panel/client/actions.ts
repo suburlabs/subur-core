@@ -52,8 +52,10 @@ export type TeamActions = {
 
 /** The signed-in user's own account. Every write targets the account the actions were made for, and never a role. */
 export type AccountActions = {
-  changePassword(next: string): Promise<void>
-  saveProfile(input: { email: string; name: string }): Promise<void>
+  /** `current` is the password the person signs in with today: the server asks for it before it takes the new one. */
+  changePassword(input: { current: string; next: string }): Promise<void>
+  /** `currentPassword` is sent when given: the server asks for it when the email changes. */
+  saveProfile(input: { currentPassword?: string; email: string; name: string }): Promise<void>
   setLanguage(locale: PanelLocale): Promise<void>
   signOutEverywhere(): Promise<void>
 }
@@ -157,7 +159,8 @@ const LANGUAGE_COOKIE_AGE = 60 * 60 * 24 * 365
 
 /**
  * The own account's writes for user `id`, over the engine's REST routes. The profile and the password go to the user's
- * own document, which the users access lets owners and members update (never the role: it is not sent). The language is
+ * own document, which the users access lets owners and members update (never the role: it is not sent). A new password
+ * or a new email travels with the current password, which the users collection checks and never stores. The language is
  * the cookie the engine reads the panel language from (`languageCookie`, `<cookiePrefix>-lng`), written as its own switch
  * writes it: per browser, for the whole site. Signing out everywhere is the engine's sign-out with every session.
  */
@@ -168,11 +171,11 @@ export function createAccountActions(
 ): AccountActions {
   const call = restCaller(fetchImpl, base)
   return {
-    changePassword: async (next) => {
-      await call('PATCH', `/users/${id}`, { password: next })
+    changePassword: async ({ current, next }) => {
+      await call('PATCH', `/users/${id}`, { currentPassword: current, password: next })
     },
-    saveProfile: async ({ email, name }) => {
-      await call('PATCH', `/users/${id}`, { email, name })
+    saveProfile: async ({ currentPassword, email, name }) => {
+      await call('PATCH', `/users/${id}`, { email, name, ...(currentPassword ? { currentPassword } : {}) })
     },
     setLanguage: async (locale) => {
       document.cookie = `${languageCookie}=${locale}; path=/; max-age=${LANGUAGE_COOKIE_AGE}`

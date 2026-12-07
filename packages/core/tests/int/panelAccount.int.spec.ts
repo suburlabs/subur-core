@@ -9,6 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { createAccountActions, PanelActionError } from '../../src/panel/client/actions.js'
 import { getAccountData } from '../../src/panel/data/account.js'
+import { PASSWORD_MIN_LENGTH } from '../../src/panel/data/constants.js'
+import { fill } from '../../src/panel/i18n/fill.js'
+import { panelStrings } from '../../src/panel/i18n/strings.js'
 import { AccountView } from '../../src/panel/views/AccountView.js'
 import { panelUserOf, type PanelContext } from '../../src/panel/views/context.js'
 import type { User } from '../../src/types/subur-types.js'
@@ -16,6 +19,8 @@ import type { User } from '../../src/types/subur-types.js'
 const PASSWORD = 'panel-account-password'
 const PREFIX = 't6-account-'
 const LANGUAGE_COOKIE = 'subur-lng'
+/** The language the fixture site answers in when a request names none. */
+const answered = panelStrings.es
 
 let payload: Payload
 let sequence = 0
@@ -100,7 +105,8 @@ describe('own account data', () => {
 describe('own account actions', () => {
   it('a member edits their own name', async () => {
     const actions = accountActions(await tokenFor(member.email), member.id)
-    await actions.saveProfile({ email: member.email, name: 'Marta Nova' })
+    // The form sends the email back with every save: the same address, in any letters, asks for no password.
+    await actions.saveProfile({ email: ` ${member.email.toUpperCase()} `, name: 'Marta Nova' })
     expect(await reload(member.id)).toMatchObject({ email: member.email, name: 'Marta Nova', role: 'member' })
   })
 
@@ -137,31 +143,54 @@ describe('own account actions', () => {
     expect((await reload(superadmin.id)).name).toBe(superadmin.name)
   })
 
-  it('phase-1 team rule: an owner may write a member’s name, email and password over REST (only the role is guarded)', async () => {
-    // The users access lets an owner update every user but a superadmin, and only `role` has field access. This is the
-    // team rule of phase 1, not something the own account screen offers: its actions only ever carry the session user's
-    // id (see `AccountView`). Whether owners keep this power is an open product decision; this test pins what is true.
+  it('an owner renames a member and changes their role, but writes neither their email nor their password', async () => {
+    // With either, an owner could sign in as that person: only the agency's superadmin writes another person's.
     const target = await make('member', 'managed')
     const ownerToken = await tokenFor(owner.email)
+    const patch = (body: Record<string, unknown>, token = ownerToken) => api(`/users/${target.id}`, { body: JSON.stringify(body), method: 'PATCH', token })
+
+    expect((await patch({ name: 'Posat per la propietària' })).status).toBe(200)
+    expect((await patch({ role: 'admin' })).status).toBe(200)
+    expect(await reload(target.id)).toMatchObject({ email: target.email, name: 'Posat per la propietària', role: 'admin' })
+
     const nextEmail = `${PREFIX}managed-moved-${sequence}@subur.dev`
     const nextPassword = 'posada-per-una-propietaria'
-    const res = await api(`/users/${target.id}`, {
-      body: JSON.stringify({ email: nextEmail, name: 'Posat per la propietària', password: nextPassword }),
-      method: 'PATCH',
-      token: ownerToken,
-    })
-    expect(res.status).toBe(200)
-    expect(await reload(target.id)).toMatchObject({ email: nextEmail, name: 'Posat per la propietària', role: 'member' })
-    await expect(tokenFor(nextEmail)).rejects.toThrow()
+    // Refused whole, the owner's own current password included: the name that travels with it is not saved either.
+    for (const body of [
+      { email: nextEmail },
+      { email: target.email },
+      { password: nextPassword },
+      { currentPassword: PASSWORD, email: nextEmail, name: 'Colada', password: nextPassword },
+    ]) {
+      expect((await patch(body)).status, JSON.stringify(Object.keys(body))).toBe(403)
+    }
+    expect(await reload(target.id)).toMatchObject({ email: target.email, name: 'Posat per la propietària' })
+    expect(await tokenFor(target.email)).toBeTruthy()
+    await expect(tokenFor(target.email, nextPassword)).rejects.toThrow()
+    await expect(tokenFor(nextEmail, nextPassword)).rejects.toThrow()
+
+    // In bulk too: a query that matches other people carries no email and no password.
+    for (const body of [{ password: nextPassword }, { email: nextEmail }]) {
+      const bulk = await api(`/users?where[role][equals]=admin`, { body: JSON.stringify(body), method: 'PATCH', token: ownerToken })
+      expect(bulk.status, JSON.stringify(Object.keys(body))).toBe(403)
+    }
+    expect(await tokenFor(target.email)).toBeTruthy()
+    expect(await tokenFor(owner.email)).toBeTruthy()
+
+    // The agency still can, from the engine's own screens, with no current password asked.
+    const superToken = await tokenFor(superadmin.email)
+    expect((await patch({ email: nextEmail, password: nextPassword }, superToken)).status).toBe(200)
     expect(await tokenFor(nextEmail, nextPassword)).toBeTruthy()
     // The role stays guarded: an owner may set a member's role from the team screen, never to superadmin.
-    expect((await api(`/users/${target.id}`, { body: JSON.stringify({ role: 'superadmin' }), method: 'PATCH', token: ownerToken })).status).toBe(403)
+    expect((await patch({ role: 'superadmin' })).status).toBe(403)
   })
 
   it('an email already in use is refused on the email field, and nothing changes', async () => {
     const token = await tokenFor(member.email)
     const before = await reload(member.id)
-    const failure = await failureOf(accountActions(token, member.id).saveProfile({ email: colleague.email.toUpperCase(), name: 'Canviada' }))
+    const failure = await failureOf(
+      accountActions(token, member.id).saveProfile({ currentPassword: PASSWORD, email: colleague.email.toUpperCase(), name: 'Canviada' }),
+    )
     expect(failure.status).toBe(400)
     expect(failure.field?.path).toBe('email')
     expect(failure.field?.message).toBeTruthy()
@@ -173,15 +202,23 @@ describe('own account actions', () => {
     const person = await make('admin', 'mover')
     const token = await tokenFor(person.email)
     const next = `${PREFIX}moved-${sequence}@subur.dev`
+    const actions = accountActions(token, person.id)
+    // A new address needs the current password: without it, or with a wrong one, the refusal names that field and
+    // nothing is saved, the name sent along included.
+    const none = await failureOf(actions.saveProfile({ email: next, name: 'Sense contrasenya' }))
+    expect(none).toMatchObject({ field: { path: 'currentPassword' }, status: 400 })
+    const wrong = await failureOf(actions.saveProfile({ currentPassword: 'no-es-aquesta', email: next, name: 'Sense contrasenya' }))
+    expect(wrong).toMatchObject({ field: { message: answered.accountCurrentPasswordWrong, path: 'currentPassword' }, status: 400 })
+    expect(await reload(person.id)).toMatchObject({ email: person.email, name: person.name })
     // The engine stores emails trimmed and in lower case; it asks for no verification (auth.verify is off).
-    await accountActions(token, person.id).saveProfile({ email: ` ${next.toUpperCase()} `, name: person.name ?? '' })
+    await actions.saveProfile({ currentPassword: PASSWORD, email: ` ${next.toUpperCase()} `, name: person.name ?? '' })
     expect((await reload(person.id)).email).toBe(next)
     expect(await sessionOf(token)).toBe(person.id)
     expect(await tokenFor(next)).toBeTruthy()
     await expect(tokenFor(person.email)).rejects.toThrow()
   })
 
-  it('changing the password needs only the new one; the old one stops working and nothing echoes it', async () => {
+  it('changing the password needs the current one; then the old one stops working and nothing echoes either', async () => {
     const person = await make('member', 'password')
     const token = await tokenFor(person.email)
     const next = 'una-contrasenya-nova-llarga'
@@ -191,22 +228,80 @@ describe('own account actions', () => {
         calls.push(await res.clone().text())
         return res
       })) as unknown as typeof fetch
-    await createAccountActions({ id: person.id, languageCookie: LANGUAGE_COOKIE }, watching).changePassword(next)
+    const actions = createAccountActions({ id: person.id, languageCookie: LANGUAGE_COOKIE }, watching)
+    // Straight to the route with the new password alone, as before this rule: refused, on the current password's field.
+    const bare = await api(`/users/${person.id}`, { body: JSON.stringify({ password: next }), method: 'PATCH', token })
+    expect(bare.status).toBe(400)
+    const wrong = await failureOf(actions.changePassword({ current: 'no-es-aquesta', next }))
+    expect(wrong).toMatchObject({ field: { message: answered.accountCurrentPasswordWrong, path: 'currentPassword' }, status: 400 })
+    expect(await tokenFor(person.email)).toBeTruthy()
+    calls.length = 0
+
+    await actions.changePassword({ current: PASSWORD, next })
     expect(calls).toHaveLength(1)
     expect(calls[0]).not.toContain(next)
-    expect(calls[0]).not.toMatch(/"(hash|salt|password)"/)
+    expect(calls[0]).not.toContain(PASSWORD)
+    expect(calls[0]).not.toMatch(/"(hash|salt|password|currentPassword)"/)
     await expect(tokenFor(person.email)).rejects.toThrow()
     expect(await tokenFor(person.email, next)).toBeTruthy()
     // The session that changed it stays open.
     expect(await sessionOf(token)).toBe(person.id)
   })
 
-  it('a password the engine refuses comes back on the password field, and the old one still works', async () => {
+  it('a password under the minimum is refused by the server on the password field, and the old one still works', async () => {
     const person = await make('member', 'short')
-    const failure = await failureOf(accountActions(await tokenFor(person.email), person.id).changePassword('ab'))
+    const nine = 'n'.repeat(PASSWORD_MIN_LENGTH - 1)
+    const failure = await failureOf(accountActions(await tokenFor(person.email), person.id).changePassword({ current: PASSWORD, next: nine }))
     expect(failure.status).toBe(400)
-    expect(failure.field?.path).toBe('password')
-    expect(failure.message).not.toContain('ab')
+    expect(failure.field).toEqual({ message: fill(answered.accountPasswordTooShort, { min: PASSWORD_MIN_LENGTH }), path: 'password' })
+    expect(failure.message).not.toContain(nine)
+    expect(await tokenFor(person.email)).toBeTruthy()
+    await expect(tokenFor(person.email, nine)).rejects.toThrow()
+  })
+
+  it('the minimum binds the superadmin and the invitation link too, but not the boot or the seed', async () => {
+    const nine = 'n'.repeat(PASSWORD_MIN_LENGTH - 1)
+    const person = await make('member', 'minimum')
+    // The agency, from the engine's screens: no current password asked, the minimum still applies.
+    const superToken = await tokenFor(superadmin.email)
+    const bySuper = await api(`/users/${person.id}`, { body: JSON.stringify({ password: nine }), method: 'PATCH', token: superToken })
+    expect(bySuper.status).toBe(400)
+    const created = await api('/users', {
+      body: JSON.stringify({ email: `${PREFIX}minimum-new-${sequence}@subur.dev`, name: 'Curta', password: nine, role: 'member' }),
+      method: 'POST',
+      token: superToken,
+    })
+    expect(created.status).toBe(400)
+
+    // The link of an invitation or of a forgotten password: the engine's reset route, with nobody signed in.
+    const resetToken = await payload.forgotPassword({ collection: 'users', data: { email: person.email }, disableEmail: true })
+    const reset = (password: string) => api('/users/reset-password', { body: JSON.stringify({ password, token: resetToken }), method: 'POST' })
+    const short = await reset(nine)
+    expect(short.status).toBe(400)
+    expect(JSON.stringify(await short.json())).toContain(fill(answered.accountPasswordTooShort, { min: PASSWORD_MIN_LENGTH }))
+    await expect(tokenFor(person.email, nine)).rejects.toThrow()
+    expect((await reset(`${nine}n`)).status).toBe(200)
+    expect(await tokenFor(person.email, `${nine}n`)).toBeTruthy()
+
+    // The local API without a user (boot, seed, CLI) is not bound: an existing site's own values keep working.
+    await payload.update({ collection: 'users', data: { password: 'abc' }, id: person.id })
+    expect(await tokenFor(person.email, 'abc')).toBeTruthy()
+  })
+
+  it('five wrong current passwords lock the account as five wrong sign-ins do', async () => {
+    const person = await make('member', 'locked')
+    const token = await tokenFor(person.email)
+    const actions = accountActions(token, person.id)
+    const next = 'una-contrasenya-nova-llarga'
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await failureOf(actions.changePassword({ current: 'no-es-aquesta', next }))).field?.path).toBe('currentPassword')
+    }
+    // Locked: the right current password is refused as well, and nothing has changed.
+    const locked = await failureOf(actions.changePassword({ current: PASSWORD, next }))
+    expect(locked.status).toBe(401)
+    expect(locked.field).toBeUndefined()
+    await expect(tokenFor(person.email, next)).rejects.toThrow()
+    await payload.unlock({ collection: 'users', data: { email: person.email, password: PASSWORD }, overrideAccess: true })
     expect(await tokenFor(person.email)).toBeTruthy()
   })
 
