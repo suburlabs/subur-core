@@ -40,8 +40,13 @@ async function boxOf(locator: Locator): Promise<{ height: number; width: number;
   return box!
 }
 
-/** Drags `source` onto `target` with the mouse, in small steps so the drag libraries see a real gesture. */
+/**
+ * Drags `source` onto `target` with the mouse, in small steps so the drag libraries see a real gesture. The source is
+ * brought into the window first: the mouse cannot press a card that sits below the fold, as the last card of a full
+ * column does.
+ */
 async function drag(page: Page, source: Locator, target: Locator, targetOffsetY = 0.5): Promise<void> {
+  await source.scrollIntoViewIfNeeded()
   const from = await boxOf(source)
   const to = await boxOf(target)
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
@@ -110,6 +115,8 @@ test.describe('agenda views', () => {
     await undo.click()
     await expect(cardIn(column(page, 'new'), name)).toBeVisible()
     await expect(cardIn(column(page, 'lost'), name)).toHaveCount(0)
+    // The card moves back on screen before the undo is saved: its own toast says it is, and a reload before that loses it.
+    await expect(toast(page).filter({ hasText: fill(en.boardMovedTo, { status: en.contactStatusNew }) })).toBeVisible()
     await page.reload()
     await expect(cardIn(column(page, 'new'), name)).toBeVisible()
   })
