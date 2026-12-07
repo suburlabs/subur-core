@@ -1,5 +1,17 @@
 # @suburlabs/core
 
+## 0.3.1
+
+### Patch Changes
+
+- f2bf5fa: Seguretat del compte i de l'equip, i correccions petites del panell. El servidor fa complir el mínim de 10 caràcters de les contrasenyes, que fins ara només comprovava la pantalla «El meu compte»: val per a qualsevol contrasenya que es posi per l'API (canvi, creació o l'enllaç d'una invitació o d'una contrasenya oblidada), també per al superadministrador; l'arrencada, el sembrat i la CLI, que treballen sense usuari, no hi queden subjectes. Per canviar la pròpia contrasenya o el propi correu, propietaris i membres han d'escriure la contrasenya actual: «El meu compte» té el camp nou a Seguretat i el demana al Perfil quan el correu canvia; el servidor la comprova amb l'entrada del motor, de manera que cinc intents equivocats bloquen el compte com a la pantalla d'entrada. Només el superadministrador pot canviar el correu o la contrasenya d'una altra persona: un propietari que ho intenti rep un 403 (abans podia, i així entrar com ella); encara en pot canviar el nom i el rol. Pel mateix motiu, «Torna a enviar l'enllaç» ja no retorna mai a un propietari l'enllaç d'algú que ja és a l'equip: l'envia per correu, i en una web sense correu de sortida l'acció no s'ofereix i l'API respon 409 (a una persona que encara no ha entrat mai se la treu de l'equip i se la torna a convidar; la invitació nova sí que mostra l'enllaç). Canvis de comportament de l'API d'usuaris: un `PATCH /api/users/:id` amb `password`, o amb un `email` diferent, sobre el propi compte necessita `currentPassword`, i per GraphQL ja no es poden canviar; `POST /api/users/:id/invite` només retorna `link` al superadministrador.
+  
+  Dues proteccions generals noves. Tota escriptura amb una clau `__proto__` a les dades es rebutja amb un 400, a totes les col·leccions i globals: cap client legítim n'envia, i el que portés a dins no passava per les regles dels camps. I les respostes REST dels errors de validació tornen a dir el camp que falla quan el build de producció dona a la ruta una còpia pròpia de les classes d'error del motor: sense això, «El meu compte» mostrava el resum de l'error («El següent camp no és vàlid: email») en lloc del missatge sota el camp.
+  
+  Correccions del panell: les etiquetes dels eixos de les gràfiques fan servir el color de text atenuat en els dos temes (en fosc quedaven en un gris gairebé il·legible); la guia d'ajuda del tauler i el calendari té icona pròpia; les xifres de l'anell, de l'embut, dels fluxos, dels eixos i de les taules del Resum agrupen els milers com la resta del panell; i l'enllaç «Veure'ls tots» del Calendari té, en castellà i en anglès, un nom accessible que comença pel text visible.
+  
+  Canvis d'interfície del paquet (tipus interns del panell, que cap subcamí d'`exports` no publica): `AccountActions.changePassword` rep `{ current, next }` i `saveProfile` accepta `currentPassword`; `PASSWORD_MIN_LENGTH` passa de la pantalla a `panel/data/constants.ts`; `TeamData` porta `canResend`, obligatori; `StatusRing`, `AreaTrendChart`, `FlowChart` i `StageFunnel` reben `locale`, obligatori. Cap migració ni canvi d'esquema.
+
 ## 0.3.0
 
 ### Minor Changes
