@@ -15,8 +15,7 @@ Pas a pas, dins de `<dir>` (buit o inexistent):
 1. `git init` (el directori és l'arrel del seu repositori).
 2. Instal·la `@suburlabs/core` a la mateixa versió que la CLI (o el *tarball* de `--core-tarball`, copiat a `vendor/`).
 3. Escriu les plantilles del nucli instal·lat i la bastida de la web: `src/site/` (configuració, tema, fonts i contingut de
-   mostra), `public/site/`, `next.config.ts`, `README.md`, `DESIGN.md`, `PRODUCT.md` i `docs/client/`. Només la configuració
-   i els tres `.md` porten el nom, el domini, l'idioma i l'identificador; la resta es copia tal qual.
+   mostra), `public/site/`, `next.config.ts`, `README.md`, `DESIGN.md`, `PRODUCT.md`, `AGENTS.md`, `CLAUDE.md` i `docs/client/`. La configuració i els Markdown de `RENDERED` porten les dades del client; `CLAUDE.md` només importa `AGENTS.md`. La resta es copia tal qual.
 4. Amb `--business <camí>`, escriu `.subur/` des de subur-business (`subur client project`).
 5. `subur sync`, `subur check` i, llevat de `--no-build`, `pnpm build`.
 6. El primer commit. Amb `--repo`, amb l'adreça `noreply` de GitHub de la sessió de `gh` (`<id>+<usuari>@users.noreply.github.com`,
@@ -42,7 +41,7 @@ Opcions:
 
 | Opció | |
 |---|---|
-| `--slug <id>` | L'identificador del client: minúscules, xifres i `_`. |
+| `--slug <id>` | Per a clients nous, d’1 a 55 caràcters `a-z` o `0-9` (p. ex. `reformesprova`), sense `-` ni `_`: compatible alhora amb Business, la base i R2. |
 | `--domain <domini>` | Sense `https://` ni barres. |
 | `--locale ca\|es` | L'idioma del client (i el per defecte de la web). |
 | `--name "<nom>"` | El nom de la web; sense cometes dobles ni barres invertides. |
@@ -52,6 +51,8 @@ Opcions:
 | `--business <camí>` | El directori de subur-business, per escriure `.subur/`. |
 | `--core-tarball <fitxer>` | Un `suburlabs-core-x.y.z.tgz` en lloc de la versió del registre. |
 | `--no-build` | Sense el `pnpm build` final. |
+
+El màxim de 55 deixa espai als sufixos `-uploads` i `-backups` dins dels 63 caràcters d’un bucket de R2. L'id del client és estable i no es dedueix del nom del negoci, del domini ni del nom del repositori de GitHub. La restricció anterior s'aplica només a una creació nova i es valida abans d'escriure o instal·lar res. Els lectors i l'actualització dels clients existents no els canvien l'id. Un identificador comercial existent amb separadors necessita una correspondència d'infraestructura explícita abans de provisionar-lo; la CLI no substitueix caràcters silenciosament.
 
 ## Actualitzar
 

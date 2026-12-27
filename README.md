@@ -1,5 +1,7 @@
 # Nucli de Subur
 
+Les instruccions compartides per als agents són a [AGENTS.md](AGENTS.md). `CLAUDE.md` les importa.
+
 Aquest repositori conté els dos paquets que es publiquen a npm i la web d'exemple que els fa servir:
 
 - `packages/core` — `@suburlabs/core`, el nucli reutilitzable de les webs de Subur (col·leccions, blocs, camps, hooks,

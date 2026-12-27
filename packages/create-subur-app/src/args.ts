@@ -13,8 +13,10 @@ export type CreateOptions = {
   business?: string; coreTarball?: string; coreVersion: string; dir: string; domain: string; locale: 'ca' | 'es'; name: string; noBuild: boolean
   repo?: string; siteUrl?: string; slug: string; umamiScriptUrl?: string; umamiWebsiteId?: string
 }
-// Les mateixes regles que `collectFacts` del nucli (src/subur/facts.ts): el client no passaria `subur facts` amb altres valors.
-const SLUG = /^[a-z0-9_]+$/
+// Alta nova: intersecció del registre de Business, el nom de DB d'Ops i els buckets de R2.
+// Els sufixos -uploads/-backups fan 8 caràcters: 55 + 8 = 63, el màxim dels buckets.
+// Els lectors de clients existents conserven les seves regles; aquí no es normalitza cap id.
+const NEW_CLIENT_ID = /^[a-z0-9]{1,55}$/
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const TARBALL = /^suburlabs-core-(\d+\.\d+\.\d+)\.tgz$/
@@ -31,7 +33,7 @@ export function parseCreate(argv: string[], ownVersion: string): CreateOptions {
   })
   if (positionals.length !== 1) throw new CliError(USAGE)
   const need = (key: 'domain' | 'locale' | 'name' | 'slug') => { const v = values[key]; if (!v) throw new CliError(`falta --${key}\n${USAGE}`); return v }
-  const slug = need('slug'); if (!SLUG.test(slug)) throw new CliError(`--slug «${slug}»: minúscules, xifres i _`)
+  const slug = need('slug'); if (!NEW_CLIENT_ID.test(slug)) throw new CliError(`--slug «${slug}»: per a un client nou, només a-z i 0-9 (d’1 a 55 caràcters), sense guions ni _. El mateix id s'ha de poder registrar a Business, usar com a nom de base i com a prefix dels buckets de R2; tria'n un com reformesprova. No es canvia cap id existent.`)
   const domain = need('domain'); if (!DOMAIN.test(domain)) throw new CliError(`--domain «${domain}»: sense https:// ni barres`)
   const locale = need('locale'); if (locale !== 'ca' && locale !== 'es') throw new CliError('--locale ha de ser ca o es')
   const name = need('name'); if (/["\\]/.test(name) || [...name].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) throw new CliError('--name no pot dur cometes dobles, barres invertides ni caràcters de control')

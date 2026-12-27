@@ -68,9 +68,17 @@ describe('parseCreate', () => {
     for (const key of ['--slug', '--domain', '--locale', '--name']) fails(withOpt(key, null), new RegExp(`^falta ${key}\\n`))
   })
 
-  it('--slug: minúscules, xifres i _', () => {
-    for (const slug of ['Prova', 'pro-va', 'pro va', 'prova.']) fails(withOpt('--slug', slug), /^--slug «/)
-    expect(parseCreate(withOpt('--slug', 'prova_2'), '1.2.3').slug).toBe('prova_2')
+  it('--slug nou: només minúscules i xifres, compatible amb Business, DB i R2', () => {
+    for (const slug of ['Prova', 'pro-va', 'pro_va', 'pro va', 'prova.']) fails(withOpt('--slug', slug), /^--slug «/)
+    expect(parseCreate(withOpt('--slug', 'prova2'), '1.2.3').slug).toBe('prova2')
+    fails(withOpt('--slug', 'pro_va'), /només a-z i 0-9 .* sense guions ni _/)
+    fails(withOpt('--slug', 'pro-va'), /No es canvia cap id existent/)
+  })
+
+  it('--slug nou: 1–55 caràcters perquè els sufixos dels buckets no superin 63', () => {
+    for (const slug of ['a', 'a'.repeat(55)]) expect(parseCreate(withOpt('--slug', slug), '1.2.3').slug).toBe(slug)
+    fails(withOpt('--slug', 'a'.repeat(56)), /d’1 a 55 caràcters/)
+    fails(withOpt('--slug', ''), /^falta --slug/)
   })
 
   it('--domain: sense esquema ni barres, amb almenys un punt', () => {
@@ -173,6 +181,15 @@ describe('la pista de recuperació, segons l\'etapa', () => {
 })
 
 describe('el binari: fallades amb el directori a mitges, preflight de gh i update', () => {
+  it.each(['pro-va', 'pro_va'])('rebutja un id nou no provisionable abans de cap eina o escriptura: %s', (slug) => {
+    const dir = path.join(scratch, `invalid-id-${slug}`)
+    const r = bin([dir, ...withOpt('--slug', slug).slice(1)], { ...process.env, PATH: '' })
+    expect(r.status, r.stderr).toBe(2)
+    expect(r.stderr).toContain('per a un client nou, només a-z i 0-9')
+    expect(r.stderr).toContain('No es canvia cap id existent')
+    expect(existsSync(dir)).toBe(false)
+  })
+
   it('una fallada després d\'escriure (un tarball que no ho és): codi 1, el motiu i la pista local', () => {
     const tgz = path.join(scratch, 'trencat', 'suburlabs-core-9.9.9.tgz')
     mkdirSync(path.dirname(tgz), { recursive: true })

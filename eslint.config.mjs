@@ -37,6 +37,11 @@ const eslintConfig = [
       'examples/demo/src/app/(subur)/admin/importMap.js',
       'packages/core/src/types/subur-types.ts',
       '**/.tmp-app-*/',
+      // Skills i eines d'agent instal·lades en local (al `.gitignore`): no són codi del repositori.
+      '.agents/',
+      '.claude/',
+      '.codex/',
+      'graphify-out/',
     ],
   },
 ]

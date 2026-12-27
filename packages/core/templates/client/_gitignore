@@ -39,3 +39,6 @@ src/app/(subur)/api/graphql/route.ts
 src/app/(subur)/layout.tsx
 src/proxy.ts
 src/site/seed/run.ts
+
+# Bloquejos locals de coordinació entre agents
+.agent-work/

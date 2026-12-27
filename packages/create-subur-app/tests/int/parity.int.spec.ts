@@ -39,6 +39,10 @@ describe('bootstrap i render: els del nucli', () => {
 })
 
 describe('la bastida', () => {
+  it('la plantilla del client ignora els bloquejos locals dels agents', () => {
+    expect(readFileSync(path.join(CORE, 'templates/client/_gitignore'), 'utf8').split('\n')).toContain('.agent-work/')
+  })
+
   const tracked = execFileSync('git', ['ls-files', '--', 'src/site', 'public/site'], { cwd: DEMO, encoding: 'utf8' }).split('\n').filter(Boolean).sort()
   const site = [...walk(path.join(SCAFFOLD, 'src/site')).map((f) => `src/site/${f}`), ...walk(path.join(SCAFFOLD, 'public/site')).map((f) => `public/site/${f}`)].sort()
 
@@ -72,6 +76,21 @@ describe('la bastida', () => {
     const all = walk(SCAFFOLD)
     for (const f of RENDERED) expect(all, f).toContain(f)
     for (const f of all.filter((f) => !RENDERED.includes(f))) expect(keys.test(readFileSync(path.join(SCAFFOLD, f), 'latin1')), f).toBe(false)
+  })
+
+  it('les instruccions dels agents identifiquen el client i reserven el servei a Business', () => {
+    const template = readFileSync(path.join(SCAFFOLD, 'AGENTS.md'), 'utf8')
+    const agents = render(template, demoVars)
+    expect(agents).toContain('# Agents — Reformes Exemple')
+    expect(agents).toContain('`demo`, demo.example')
+    expect(agents).toContain('subur client project demo --repo')
+    expect(agents).not.toMatch(/\{\{(?:name|slug|domain)\}\}/)
+    expect(agents.match(/<!-- subur:start -->/g)).toHaveLength(1)
+    expect(agents.match(/<!-- subur:end -->/g)).toHaveLength(1)
+    expect(agents).toContain('subur sync')
+    expect(agents).toContain('subur-ops')
+    expect(agents).not.toMatch(/(?:Edit tool|TodoWrite|AskUserQuestion)/)
+    expect(readFileSync(path.join(SCAFFOLD, 'CLAUDE.md'), 'utf8')).toBe('@AGENTS.md\n')
   })
 
   it('legalSlugs de la configuració renderitzada (ca i es) són pàgines del contingut de mostra', () => {

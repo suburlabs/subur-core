@@ -80,6 +80,42 @@ describe('readSuburContract', () => {
     expect(() => readSuburContract(repo({ change: (d) => ({ ...d, included: [{ id: 'blog' }] }), file: 'modules' }), 'fixture')).toThrow(/modules\.json: included\[0\]\.origin ha de ser plan, addon o hores/)
   })
 
+  it('accepta les hores fraccionàries de Business amb Àrea privada (2 + 0,5)', () => {
+    const c = readSuburContract(repo({
+      file: 'modules',
+      change: (doc) => ({ ...doc, limits: { ...(doc.limits as object), editorialHoursPerMonth: 2.5 } }),
+    }), 'fixture')
+    expect(c.modules.limits.editorialHoursPerMonth).toBe(2.5)
+  })
+
+  it.each([-0.5, '2.5', null])('rebutja hores editorials que no són un nombre finit no negatiu: %s', (hours) => {
+    expect(() => readSuburContract(repo({
+      file: 'modules',
+      change: (doc) => ({ ...doc, limits: { ...(doc.limits as object), editorialHoursPerMonth: hours } }),
+    }), 'fixture')).toThrow(/modules\.json: limits\.editorialHoursPerMonth ha de ser un nombre finit ≥ 0/)
+  })
+
+  it('rebutja Infinity produït per desbordament numèric d’un JSON vàlid', () => {
+    expect(() => readSuburContract(repo({
+      file: 'modules',
+      change: (doc) => JSON.stringify({ ...doc, limits: { ...(doc.limits as object), editorialHoursPerMonth: '__overflow__' } }).replace('"__overflow__"', '1e999'),
+    }), 'fixture')).toThrow(/limits\.editorialHoursPerMonth ha de ser un nombre finit ≥ 0/)
+  })
+
+  it('NaN no és JSON vàlid', () => {
+    expect(() => readSuburContract(repo({
+      file: 'modules',
+      change: (doc) => JSON.stringify({ ...doc, limits: { ...(doc.limits as object), editorialHoursPerMonth: '__nan__' } }).replace('"__nan__"', 'NaN'),
+    }), 'fixture')).toThrow(/modules\.json: no és JSON/)
+  })
+
+  it.each(['pages', 'additionalLanguages', 'languages'])('manté el requisit d’enter del recompte %s', (key) => {
+    expect(() => readSuburContract(repo({
+      file: 'modules',
+      change: (doc) => ({ ...doc, limits: { ...(doc.limits as object), [key]: 1.5 } }),
+    }), 'fixture')).toThrow(new RegExp(`limits\\.${key} ha de ser un enter`))
+  })
+
   it('no llegeix res fora dels tres fitxers (el snapshot pot faltar)', () => {
     const root = repo()
     rmSync(path.join(root, '.subur/snapshots'), { force: true, recursive: true })

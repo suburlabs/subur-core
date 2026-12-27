@@ -31,7 +31,7 @@ Del nucli:
 - La resta de fitxers de configuració (`Dockerfile`, `tsconfig.json`, `.npmrc`, `eslint.config.mjs`…) són plantilles
   del nucli: no s'editen a mà.
 
-`AGENTS.md` i `CLAUDE.md` els escriu `next dev` i es versionen.
+`AGENTS.md` conté les instruccions compartides i la projecció de servei de `subur-business`; `CLAUDE.md` només importa `@AGENTS.md`. La CLI els crea i es versionen des del primer commit. Els avisos de Next.js que hi afegeixi `next dev` no substitueixen aquestes instruccions.
 
 ## Comprovar
 

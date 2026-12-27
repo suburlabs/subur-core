@@ -18,3 +18,15 @@ playwright-report/
 *.log
 *.pid
 **/.tmp-app-*/
+
+# Bloqueig cooperatiu local dels agents
+.agent-work/
+
+# Skills i eines d'agent instal·lades localment: no es versionen
+.agents/skills
+.claude/skills
+.claude/settings.json
+.claude/CLAUDE.md
+.codex
+graphify-out
+skills-lock.json

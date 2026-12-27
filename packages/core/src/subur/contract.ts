@@ -90,7 +90,8 @@ function parseModules(doc: Record<string, unknown>): SuburContract['modules'] {
   if (!Array.isArray(doc.excluded) || !(doc.excluded as unknown[]).every((id) => typeof id === 'string')) fail(f, 'excluded ha de ser una llista de textos')
   if (!isRecord(doc.limits)) fail(f, 'limits ha de ser un objecte')
   const limits = doc.limits as Record<string, unknown>
-  for (const key of ['pages', 'additionalLanguages', 'editorialHoursPerMonth'] as const) if (!isInt(limits[key], 0)) fail(f, `limits.${key} ha de ser un enter ≥ 0`)
+  for (const key of ['pages', 'additionalLanguages'] as const) if (!isInt(limits[key], 0)) fail(f, `limits.${key} ha de ser un enter ≥ 0`)
+  if (typeof limits.editorialHoursPerMonth !== 'number' || !Number.isFinite(limits.editorialHoursPerMonth) || limits.editorialHoursPerMonth < 0) fail(f, 'limits.editorialHoursPerMonth ha de ser un nombre finit ≥ 0')
   if (!isInt(limits.languages, 1)) fail(f, 'limits.languages ha de ser un enter ≥ 1')
   return { excluded: doc.excluded as string[], included, limits: { additionalLanguages: limits.additionalLanguages as number, editorialHoursPerMonth: limits.editorialHoursPerMonth as number, languages: limits.languages as number, pages: limits.pages as number }, schema: SCHEMA }
 }

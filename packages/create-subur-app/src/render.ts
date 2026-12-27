@@ -8,4 +8,4 @@ export function render(text: string, vars: Vars): string {
 }
 export const clientPathOf = (p: string): string => p.split('/').map((s) => (s.startsWith('_') ? `.${s.slice(1)}` : s)).join('/')
 /** Els únics fitxers de la bastida que es renderitzen (ronda 1, C1; el contingut del seed porta `{{nom}}`/`{{email}}` del formulari i NO s'ha de tocar). */
-export const RENDERED: readonly string[] = ['src/site/site.config.ts', 'README.md', 'DESIGN.md', 'PRODUCT.md']
+export const RENDERED: readonly string[] = ['src/site/site.config.ts', 'README.md', 'DESIGN.md', 'PRODUCT.md', 'AGENTS.md']

@@ -65,12 +65,15 @@ describe('create-subur-app', () => {
     expect(pkg.scripts.predev).toBe('subur sync')
     // Instantània del repositori creat (spec §11): el que es versiona, i només això
     const tracked = git(app, ['ls-files']).split('\n')
-    for (const f of ['.gitignore', '.npmrc', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'Dockerfile', '.dockerignore', '.github/workflows/image.yml', 'renovate.json', 'src/payload.config.ts', 'src/site/site.config.ts', 'src/site/theme.css', 'src/site/seed/content/ca.ts', 'public/site/hero/film.mp4', 'next.config.ts', 'src/app/(subur)/custom.scss', 'vendor/README.md', 'vendor/' + path.basename(tgz), '.subur/contract.json', '.env.example', '.env.docker.example', '.env.backup.example', 'README.md', 'DESIGN.md', 'PRODUCT.md']) expect(tracked, f).toContain(f)
+    for (const f of ['.gitignore', '.npmrc', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'Dockerfile', '.dockerignore', '.github/workflows/image.yml', 'renovate.json', 'src/payload.config.ts', 'src/site/site.config.ts', 'src/site/theme.css', 'src/site/seed/content/ca.ts', 'public/site/hero/film.mp4', 'next.config.ts', 'src/app/(subur)/custom.scss', 'vendor/README.md', 'vendor/' + path.basename(tgz), '.subur/contract.json', '.env.example', '.env.docker.example', '.env.backup.example', 'README.md', 'DESIGN.md', 'PRODUCT.md', 'AGENTS.md', 'CLAUDE.md']) expect(tracked, f).toContain(f)
     for (const f of ['src/app/(subur)/admin/importMap.js', 'src/proxy.ts', 'src/site/seed/run.ts', 'src/app/(frontend)/[locale]/layout.tsx']) { expect(existsSync(path.join(app, f)), f).toBe(true); expect(tracked, `${f} no versionat`).not.toContain(f) }
     expect(readFileSync(path.join(app, 'src/site/site.config.ts'), 'utf8')).toContain("id: 'prova'")
     expect(readFileSync(path.join(app, 'src/site/seed/content/ca.ts'), 'utf8')).toContain('{{nom}}')
     expect(readFileSync(path.join(app, '.github/workflows/image.yml'), 'utf8')).toContain(`client-image.yml@v${version}`)
     expect(readFileSync(path.join(app, 'README.md'), 'utf8')).toContain('Reformes Prova')
+    expect(readFileSync(path.join(app, 'AGENTS.md'), 'utf8')).toContain('# Agents — Reformes Prova')
+    expect(readFileSync(path.join(app, 'AGENTS.md'), 'utf8')).toContain('subur client project prova --repo')
+    expect(readFileSync(path.join(app, 'CLAUDE.md'), 'utf8')).toBe('@AGENTS.md\n')
     expect(readFileSync(path.join(app, '.subur/contract.json'), 'utf8')).toContain('"slug": "prova"')
     expect(readFileSync(path.join(app, '.dockerignore'), 'utf8')).toBe(readFileSync(path.join(CORE, 'templates/client/_dockerignore'), 'utf8'))   // la projecció no el canvia (ja porta .subur/)
     expect(r.stdout).toMatch(/check: ok \(11 comprovacions\)/)
